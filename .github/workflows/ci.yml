@@ -45,6 +45,9 @@ jobs:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write # sticky coverage comment only; read-only on fork PRs
     steps:
       - uses: actions/checkout@v4
       - name: Detect Gradle project
@@ -59,6 +62,27 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - if: steps.gradle.outputs.present == 'true'
         run: ./gradlew ktlintCheck detekt testDebugUnitTest jacocoTestCoverageVerification assembleDebug
+      # Never gates: the Gradle step above owns pass/fail. Fork PRs get a
+      # read-only token, so the comment is best-effort (job summary always written).
+      - name: Coverage summary
+        if: always() && github.event_name == 'pull_request' && steps.gradle.outputs.present == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ./gradlew jacocoTestReport --continue -q || true
+          python3 .github/scripts/coverage_summary.py > coverage.md
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- anchor-coverage -->"))) | .id][0] // empty' || true)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@coverage.md >/dev/null \
+              || echo "::notice::Could not update PR comment (fork PR / read-only token); see job summary."
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@coverage.md >/dev/null \
+              || echo "::notice::Could not post PR comment (fork PR / read-only token); see job summary."
+          fi
       - if: steps.gradle.outputs.present == 'false'
         run: echo "No Gradle project yet (see the bootstrap issue); skipping."
 
