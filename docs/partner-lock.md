@@ -21,8 +21,8 @@ Android's `BiometricPrompt` reports only success or failure. It never says which
 - **KDF:** PBKDF2WithHmacSHA256 (JDK/Android, no dependency), **600,000 iterations** by default, 32-byte output.
 - **Salt:** 16 random bytes (`SecureRandom`) per PIN; the same PIN never hashes the same twice.
 - **Stored value:** one string `PBKDF2WithHmacSHA256$<iterations>$<salt b64>$<hash b64>` (`StoredPin.serialize`), written through `SecretStore`. It carries its own parameters, so the iteration count can be raised later: `PinHasher.needsRehash(stored)` is true when stored iterations are below the current count, and the PIN is re-hashed on the next successful unlock.
-- **Verify:** re-derive with the stored salt and iterations, compare with `MessageDigest.isEqual` (constant time). Unknown algorithm, out-of-range iterations (1..10,000,000) or malformed/tampered values fail closed (`parse` returns null, `verify` returns false).
-- **PIN handling:** 6+ ASCII digits, else `InvalidPinException` (message never contains the PIN). The PIN is passed as `CharArray` and zeroed after use. `StoredPin` and `PinHasher` `toString` are redacted.
+- **Verify:** re-derive with the stored salt and iterations, compare with `MessageDigest.isEqual` (constant time). Unknown algorithm, out-of-range iterations (1..2,000,000 (bounds the cost of a tampered value)) or malformed/tampered values fail closed (`parse` returns null, `verify` returns false).
+- **PIN handling:** 6 to 64 ASCII digits, else `InvalidPinException` (message never contains the PIN). The PIN is passed as `CharArray` and zeroed by `hash` and `verify`; clone it first if it is needed again (e.g. to re-hash after a successful verify). `StoredPin` and `PinHasher` `toString` are redacted.
 - **Why not Argon2:** for a 6-digit PIN the real protection is the persisted lockout, not hash cost; Argon2 would add a native dependency for little gain.
 
 ## Threat model (honest)

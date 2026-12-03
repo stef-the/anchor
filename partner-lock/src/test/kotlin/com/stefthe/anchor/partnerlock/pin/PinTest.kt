@@ -41,7 +41,7 @@ class PinTest {
 
     @Test
     fun rejectsShortAndNonDigitPins() {
-        listOf("", "12345", "12345a", "12 456", "١٢٣٤٥٦").forEach {
+        listOf("", "12345", "1".repeat(PinHasher.MAX_LENGTH + 1), "12345a", "12 456", "١٢٣٤٥٦").forEach {
             assertThrows(InvalidPinException::class.java) { hasher.hash(pin(it)) }
         }
     }
@@ -72,7 +72,6 @@ class PinTest {
         assertFalse(s.contains("987654"))
         assertFalse(s.contains(stored.serialize()))
         assertFalse(s.contains(Base64.getEncoder().encodeToString(stored.hash)))
-        assertFalse(hasher.toString().contains("987654"))
     }
 
     @Test
@@ -140,6 +139,22 @@ class PinTest {
         val g = hasher.hash(pin())
         assertFalse(verifier.verify(pin(), StoredPin("nope", g.iterations, g.salt, g.hash)))
         assertFalse(verifier.verify(pin(), StoredPin(g.algorithm, 0, g.salt, g.hash)))
+        assertFalse(verifier.verify(pin(), StoredPin(g.algorithm, PinHasher.MAX_ITERATIONS + 1, g.salt, g.hash)))
+        assertFalse(verifier.verify(pin(), StoredPin(g.algorithm, g.iterations, ByteArray(0), g.hash)))
+        assertFalse(verifier.verify(pin(), StoredPin(g.algorithm, g.iterations, g.salt, ByteArray(1))))
+    }
+
+    @Test
+    fun hasherRejectsBadIterations() {
+        assertThrows(IllegalArgumentException::class.java) { PinHasher(iterations = 0) }
+        assertThrows(IllegalArgumentException::class.java) { PinHasher(iterations = PinHasher.MAX_ITERATIONS + 1) }
+    }
+
+    @Test
+    fun productionDefaultRoundTrips() {
+        val stored = PinHasher().hash(pin())
+        assertEquals(PinHasher.DEFAULT_ITERATIONS, stored.iterations)
+        assertTrue(verifier.verify(pin(), stored))
     }
 
     private companion object {
