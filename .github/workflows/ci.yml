@@ -75,7 +75,7 @@ jobs:
           python3 .github/scripts/coverage_summary.py > coverage.md
           cat coverage.md >> "$GITHUB_STEP_SUMMARY"
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq '[.[] | select(.body | contains("<!-- anchor-coverage -->")) | .id][0] // empty' || true)
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- anchor-coverage -->"))) | .id][0] // empty' || true)
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@coverage.md >/dev/null \
               || echo "::notice::Could not update PR comment (fork PR / read-only token); see job summary."
