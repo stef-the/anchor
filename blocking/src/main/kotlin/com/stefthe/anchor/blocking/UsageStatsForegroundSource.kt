@@ -10,6 +10,7 @@ import android.os.Process
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Fallback detector: polls UsageStats events on a dedicated background thread (never the main
@@ -27,14 +28,17 @@ class UsageStatsForegroundSource(
 
     @Volatile private var listener: ((String) -> Unit)? = null
     private var executor: ScheduledExecutorService? = null
+    private val generation = AtomicInteger()
 
     @Synchronized
     override fun start(onForegroundChanged: (String) -> Unit) {
         stopExecutor()
         listener = onForegroundChanged
+        synchronized(tracker) { tracker.reset() }
+        val mine = generation.get()
         executor =
             Executors.newSingleThreadScheduledExecutor { Thread(it, THREAD_NAME).apply { isDaemon = true } }.also {
-                it.scheduleWithFixedDelay(::tick, 0, pollIntervalMs, TimeUnit.MILLISECONDS)
+                it.scheduleWithFixedDelay({ tick(mine) }, 0, pollIntervalMs, TimeUnit.MILLISECONDS)
             }
     }
 
@@ -50,14 +54,17 @@ class UsageStatsForegroundSource(
     fun isRunning(): Boolean = executor != null
 
     private fun stopExecutor() {
+        generation.incrementAndGet()
         executor?.shutdownNow()
         executor = null
     }
 
     // A thrown exception would silently cancel the schedule, so a failed poll is just skipped.
-    private fun tick() {
-        val pkg = runCatching { pollOnce() }.getOrNull() ?: return
-        main.post { listener?.invoke(pkg) }
+    private fun tick(owner: Int) {
+        if (generation.get() != owner) return
+        val pkg = runCatching { pollOnce { generation.get() == owner } }.getOrNull() ?: return
+        // A stop/start since this poll began must not deliver to, or leave state for, the new run.
+        main.post { if (generation.get() == owner) listener?.invoke(pkg) }
     }
 
     fun hasUsageAccess(): Boolean {
@@ -66,15 +73,20 @@ class UsageStatsForegroundSource(
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    /** Queries once and returns a newly foreground package, or null. Thread-safe against [stop]. */
+    /**
+     * Queries once and returns a newly foreground package, or null. Unlike the scheduled poll,
+     * the listener runs on the calling thread.
+     */
     fun poll(): String? = pollOnce()?.also { listener?.invoke(it) }
 
-    private fun pollOnce(): String? {
+    private fun pollOnce(current: () -> Boolean = { true }): String? {
         if (!hasUsageAccess()) return null
         val end = now()
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = readEvents(manager.queryEvents(end - LOOKBACK_MS, end))
-        return synchronized(tracker) { tracker.accept(latestForegroundPackage(events, end, LOOKBACK_MS)) }
+        return synchronized(tracker) {
+            if (current()) tracker.accept(latestForegroundPackage(events, end, LOOKBACK_MS)) else null
+        }
     }
 
     private fun readEvents(events: UsageEvents): List<UsageEventRecord> {
@@ -92,7 +104,7 @@ class UsageStatsForegroundSource(
 
     private companion object {
         const val POLL_INTERVAL_MS = 1_000L
-        const val LOOKBACK_MS = 60 * 1_000L
+        const val LOOKBACK_MS = 10 * 60 * 1_000L
         const val THREAD_NAME = "anchor-usage-poll"
     }
 }

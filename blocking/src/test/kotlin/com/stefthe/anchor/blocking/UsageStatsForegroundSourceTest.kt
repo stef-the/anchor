@@ -155,7 +155,7 @@ class UsageStatsForegroundSourceTest {
     @Test
     fun `a stale resume is not reported and a pause means nothing is in front`() {
         grant(AppOpsManager.MODE_ALLOWED)
-        resumed("old", NOW - 5 * 60 * 1_000)
+        resumed("old", NOW - 11 * 60 * 1_000)
         assertNull(source.poll())
         resumed("a", NOW - 200)
         val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
