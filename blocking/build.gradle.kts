@@ -20,6 +20,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    api(project(":partner-lock"))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }

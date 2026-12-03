@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="accessibility_service_description">Anchor uses this to notice which app is in front, so it can block distracting apps during a focus session. It never reads what is on your screen and sends nothing off your device.</string>
+    <string name="overlay_title">This app is blocked during your focus session</string>
+    <string name="overlay_go_home">Go home</string>
+    <string name="overlay_end_early">End early</string>
+    <string name="overlay_back">Back</string>
+    <string name="overlay_wrong">Wrong PIN</string>
+    <string name="overlay_too_short">PIN is at least 6 digits</string>
+    <string name="overlay_no_pin">No partner PIN is set</string>
+    <string name="overlay_locked">Too many attempts. Try again in %1$d seconds</string>
 </resources>
