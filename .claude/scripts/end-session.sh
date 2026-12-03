@@ -14,7 +14,7 @@
 #   5 - push failed, OR origin/$SESSION_BASE_BRANCH ref missing locally
 #       (resolve upstream or run 'git fetch origin $SESSION_BASE_BRANCH',
 #       then re-run; --force does NOT bypass)
-#   6 - git worktree remove failed (use --force to override)
+#   (worktree removal failure is a warning, not an error: manual command is printed)
 #
 # See claude/SESSION_MANAGEMENT.md.
 set -eu
@@ -91,7 +91,9 @@ if ! git rev-parse --verify --quiet "origin/$SESSION_BASE_BRANCH" >/dev/null; th
   exit 5
 fi
 ahead_count="$(git rev-list --count "origin/$SESSION_BASE_BRANCH..$branch")"
-if [[ "$ahead_count" -gt 0 ]]; then
+if [[ "$ahead_count" -gt 0 ]] && reason="$(push_skip_reason "$branch")"; then
+  echo "Skipping push: $reason."
+elif [[ "$ahead_count" -gt 0 ]]; then
   if ! git push -u origin "$branch"; then
     echo "ERROR: push failed. Resolve upstream + rerun. --force does NOT bypass push failure." >&2
     exit 5
@@ -102,17 +104,12 @@ fi
 repo_root="$(main_repo_dir)"
 cd "$repo_root"
 
-# Step 5: remove the worktree.
-if [[ -n "$FORCE" ]]; then
-  if ! git worktree remove --force "$worktree_path"; then
-    echo "ERROR: git worktree remove --force failed" >&2
-    exit 6
-  fi
-else
-  if ! git worktree remove "$worktree_path"; then
-    echo "ERROR: git worktree remove failed. Re-run with --force if you accept the loss." >&2
-    exit 6
-  fi
+# Step 5: remove the worktree. Failure (Windows 'Permission denied' / 'device
+# busy' from a process holding the dir) is non-fatal: warn, still drop the sentinel.
+rm_args=("$worktree_path"); [[ -n "$FORCE" ]] && rm_args=(--force "$worktree_path")
+if ! git worktree remove "${rm_args[@]}"; then
+  echo "WARNING: could not remove worktree (in use / permission denied / dirty?)." >&2
+  echo "         Close anything using it, then: git worktree remove --force \"$worktree_path\"" >&2
 fi
 
 # Step 6: remove sentinel unless kept.
@@ -120,4 +117,4 @@ if [[ -z "$KEEP_SENTINEL" ]]; then
   rm -f "$(sentinel_path "$key")"
 fi
 
-echo "Session $key ended. Branch $branch is pushed (if any commits)."
+echo "Session $key ended. Branch $branch pushed unless already merged/deleted."
