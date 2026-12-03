@@ -74,6 +74,8 @@ class Session private constructor(
      * outside the lock. If the session completed, ended or was restarted while the policy ran, the
      * answer no longer applies and this returns false (never ends a different session, never
      * double-ends).
+     * Note: concurrent calls each run the policy, and false after an approving policy means the
+     * session changed meanwhile, not that the policy denied.
      */
     fun endEarly(policy: EarlyEndPolicy): Boolean {
         val asked = synchronized(this) { if (state == SessionState.Active) generation else null }
