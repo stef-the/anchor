@@ -1,0 +1,63 @@
+name: Epic
+description: Large body of work spanning multiple agent tasks
+title: "[EPIC] short description"
+labels: ["agent:product-owner"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: Primary Module
+      description: Main module this epic touches.
+      options:
+        - core
+        - blocking
+        - partner-lock
+        - app
+        - docs
+        - ci
+    validations:
+      required: true
+
+  - type: textarea
+    id: objective
+    attributes:
+      label: Epic Objective
+      description: What outcome does this epic deliver?
+      placeholder: |
+        ## Outcome
+        ...
+
+        ## Success Metrics
+        - ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: stories
+    attributes:
+      label: Stories / Sub-Tasks
+      description: Break down into agent-dispatchable tasks. Prefer linking these as native GitHub sub-issues once filed; use this list for cross-repo stories that can't be sub-issues.
+      placeholder: |
+        - [ ] #... Task 1 (agent:worker, module:core)
+        - [ ] #... Task 2 (agent:skill, module:app)
+        - [ ] owner/other-repo#... Cross-repo task
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies & Risks
+      description: What blocks this epic? Cross-repo dependencies?
+      placeholder: |
+        ## Dependencies
+        - Requires: ...
+        - Blocked by: ...
+
+        ## Cross-Repo
+        - owner/other-repo: ...
+
+        ## Risks
+        - ...
+    validations:
+      required: false

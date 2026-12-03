@@ -1,0 +1,76 @@
+name: Agent Task
+description: Dispatchable task for an AI agent (skill, worker, or orchestrator)
+title: "[module] short description"
+labels: ["status:ready"]
+body:
+  - type: dropdown
+    id: agent-level
+    attributes:
+      label: Agent Level
+      description: Which agent class should pick this up?
+      options:
+        - "skill (single file, focused)"
+        - "worker (multi-file, scoped module)"
+        - "orchestrator (cross-module coordination)"
+        - "product-owner (story breakdown, sprint planning)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      description: Which part of this repo does this affect?
+      options:
+        - core
+        - blocking
+        - partner-lock
+        - app
+        - docs
+        - ci
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - "P0 — critical (blocks other work / production incident)"
+        - "P1 — high (should ship soon)"
+        - "P2 — medium (normal priority)"
+        - "P3 — low (nice to have)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Task Description
+      description: What needs to be done? Include acceptance criteria — this is the spec the "require-linked-issue" CI gate exists to make sure comes first.
+      placeholder: |
+        ## Objective
+        ...
+
+        ## Acceptance Criteria
+        - [ ] ...
+        - [ ] ...
+
+        ## Files to Touch
+        - `path/to/file`
+
+        ## Cross-Repo Dependencies (delete if none)
+        - [ ] owner/other-repo#... (if applicable)
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context & References
+      description: Links to related issues, PRs, docs, or design docs
+      placeholder: |
+        - Related: #...
+        - Design doc: docs/...
+    validations:
+      required: false
