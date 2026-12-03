@@ -6,10 +6,17 @@ import org.junit.Test
 
 class SecretStoreTest {
     private class Fake : SecretStore {
-        var v: ByteArray? = null
-        override fun read() = v
-        override fun write(value: ByteArray) { v = value }
-        override fun clear() { v = null }
+        var stored: ByteArray? = null
+
+        override fun read() = stored
+
+        override fun write(value: ByteArray) {
+            stored = value
+        }
+
+        override fun clear() {
+            stored = null
+        }
     }
 
     @Test

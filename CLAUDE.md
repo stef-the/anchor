@@ -40,4 +40,4 @@ Project context for other devices lives in the author's Obsidian vault under `Pr
 
 ## Architecture status
 
-Gradle project exists (Kotlin, Compose, AGP 9, version catalog, wrapper) with modules `core`, `partner-lock`, `blocking`, `app`. No logic yet; ktlint, detekt and JaCoCo land with the follow-up CI issue.
+Gradle project exists (Kotlin, Compose, AGP 9, version catalog, wrapper) with modules `core`, `partner-lock`, `blocking`, `app`. No logic yet; ktlint, detekt and tiered JaCoCo gates are wired and enforced.

@@ -14,6 +14,8 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    buildTypes { debug { enableUnitTestCoverage = true } }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -32,4 +34,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }
