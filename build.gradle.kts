@@ -57,6 +57,7 @@ subprojects {
                     excludes = listOf("jdk.internal.*")
                 }
             }
+            tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
             tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
                 dependsOn("testDebugUnitTest")
                 doFirst {
