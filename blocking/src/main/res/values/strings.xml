@@ -9,4 +9,9 @@
     <string name="overlay_too_short">PIN is at least 6 digits</string>
     <string name="overlay_no_pin">No partner PIN is set</string>
     <string name="overlay_locked">Too many attempts. Try again in %1$d seconds</string>
+    <string name="overlay_last_try">The next wrong PIN starts a timed lockout</string>
+    <plurals name="overlay_tries_left">
+        <item quantity="one">%1$d try left</item>
+        <item quantity="other">%1$d tries left</item>
+    </plurals>
 </resources>

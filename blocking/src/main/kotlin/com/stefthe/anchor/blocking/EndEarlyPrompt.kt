@@ -8,6 +8,7 @@ data class PromptView(
     val message: PromptMessage? = null,
     val lockedForMillis: Long = 0,
     val ended: Boolean = false,
+    val triesLeft: Int = 0,
 )
 
 /** Keypad state for the end-early prompt. Digits live only in [entry], which is wiped after each submit. */
@@ -65,7 +66,14 @@ class EndEarlyPrompt(
         length = 0
     }
 
-    private fun view(): PromptView = PromptView(length, message, controller.blockedForMillis(), ended)
+    private fun view(): PromptView =
+        PromptView(
+            length,
+            message,
+            controller.blockedForMillis(),
+            ended,
+            controller.remainingFreeAttempts(),
+        )
 
     companion object {
         const val MIN_DIGITS = 6

@@ -158,4 +158,14 @@ class EarlyEndControllerTest {
         val c = controller { _, _ -> clock.advance(3_600_000).let { true } }
         assertEquals(EarlyEndResult.NotActive, c.attempt(pin("123456")))
     }
+
+    @Test
+    fun `remainingFreeAttempts counts down with wrong pins and resets on success`() {
+        val c = controller()
+        assertEquals(3, c.remainingFreeAttempts())
+        c.attempt(pin("000000"))
+        assertEquals(2, c.remainingFreeAttempts())
+        c.attempt(pin("123456"))
+        assertEquals(3, c.remainingFreeAttempts())
+    }
 }

@@ -98,4 +98,15 @@ class EndEarlyPromptTest {
         type("123456")
         assertTrue(prompt.submit().ended)
     }
+
+    @Test
+    fun `view shows tries left and never the pin`() {
+        assertEquals(3, prompt.refresh().triesLeft)
+        type("000000")
+        assertEquals(2, prompt.submit().triesLeft)
+        type("000000")
+        prompt.submit()
+        type("000000")
+        assertEquals(0, prompt.submit().triesLeft)
+    }
 }

@@ -19,14 +19,18 @@ object AccessibilityForegroundSource : ForegroundAppSource {
         tracker.reset()
     }
 
-    internal fun configure(ignored: Set<String>) {
-        tracker = ForegroundPackageTracker(ignored)
+    internal fun configure(
+        ignored: Set<String>,
+        passive: Set<String> = setOf(SYSTEM_UI_PACKAGE),
+    ) {
+        tracker = ForegroundPackageTracker(ignored, passive)
     }
 
     internal fun onWindowEvent(
         isWindowStateChange: Boolean,
         packageName: CharSequence?,
+        className: CharSequence? = null,
     ) {
-        tracker.accept(windowEventPackage(isWindowStateChange, packageName))?.let { listener?.invoke(it) }
+        tracker.accept(windowEventPackage(isWindowStateChange, packageName, className))?.let { listener?.invoke(it) }
     }
 }
