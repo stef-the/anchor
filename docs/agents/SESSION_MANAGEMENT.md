@@ -6,7 +6,7 @@ Several Claude Code sessions sharing one working tree corrupt each other: any `g
 .claude/scripts/new-session.sh <slug> "<intent>" [issue#]   # worktree + branch session/<key> off dev + sentinel, claims the issue
   work, commit and test INSIDE .worktrees/session-<key>/    # PostToolUse hook keeps a heartbeat on the sentinel
   PR + merge via CONTRIBUTING.md                            # rename the branch to feature/<desc> etc. for the PR
-.claude/scripts/end-session.sh                              # pushes, removes the worktree and sentinel
+.claude/scripts/end-session.sh                              # pushes (unless PR merged / remote branch deleted), removes the worktree and sentinel
 .claude/scripts/list-sessions.sh                            # lists active sessions; --prune removes merged ones
 ```
 

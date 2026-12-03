@@ -185,3 +185,28 @@ sentinel_update_field() {
   fi
   mv "$path.tmp" "$path"
 }
+
+# Print a reason and return 0 when end-session must NOT push <branch>:
+#   - its PR is already merged (squash-merge leaves the local branch "ahead"), or
+#   - it was pushed before (upstream configured) but the remote branch is gone
+#     (deleted by --delete-branch). Pushing would resurrect it.
+# Return 1 when a push is appropriate. Lookup failures (no gh, offline) fall
+# through to "push" except ls-remote, which only counts when it cleanly says "absent".
+push_skip_reason() {
+  local branch="$1" merged rc
+  # Merged only counts if the local tip is exactly what was merged; later commits must still push.
+  merged="$(gh pr list --head "$branch" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null || true)"
+  if [[ -n "$merged" ]] && grep -qx "$(git rev-parse "$branch")" <<<"$merged"; then
+    echo "PR for $branch is already merged"
+    return 0
+  fi
+  if [[ -n "$(git config --get "branch.$branch.remote" 2>/dev/null)" ]]; then
+    rc=0
+    git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || rc=$?
+    if [[ "$rc" -eq 2 ]]; then
+      echo "remote branch $branch no longer exists (deleted after a prior push)"
+      return 0
+    fi
+  fi
+  return 1
+}
