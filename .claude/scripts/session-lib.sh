@@ -194,8 +194,9 @@ sentinel_update_field() {
 # through to "push" except ls-remote, which only counts when it cleanly says "absent".
 push_skip_reason() {
   local branch="$1" merged rc
-  merged="$(gh pr list --head "$branch" --state merged --json number --jq 'length' 2>/dev/null || echo 0)"
-  if [[ "${merged:-0}" -gt 0 ]]; then
+  # Merged only counts if the local tip is exactly what was merged; later commits must still push.
+  merged="$(gh pr list --head "$branch" --state merged --json headRefOid --jq '.[].headRefOid' 2>/dev/null || true)"
+  if [[ -n "$merged" ]] && grep -qx "$(git rev-parse "$branch")" <<<"$merged"; then
     echo "PR for $branch is already merged"
     return 0
   fi
