@@ -40,7 +40,7 @@ internal class OverlayWindow(
             override fun run() {
                 render(prompt?.refresh())
                 onTick()
-                handler.postDelayed(this, TICK_MILLIS)
+                if (root != null) handler.postDelayed(this, TICK_MILLIS)
             }
         }
 
@@ -48,14 +48,14 @@ internal class OverlayWindow(
         if (root != null) return
         this.prompt = prompt
         val view = build()
-        windowManager.addView(view, params())
+        if (runCatching { windowManager.addView(view, params()) }.isFailure) return
         root = view
         handler.postDelayed(tick, TICK_MILLIS)
     }
 
     override fun hide() {
         handler.removeCallbacks(tick)
-        root?.let { windowManager.removeView(it) }
+        root?.let { runCatching { windowManager.removeView(it) } }
         root = null
         prompt?.reset()
         prompt = null

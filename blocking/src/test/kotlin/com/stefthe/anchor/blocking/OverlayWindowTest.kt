@@ -125,6 +125,15 @@ class OverlayWindowTest {
     }
 
     @Test
+    fun `no tick loop survives hide from inside a tick`() {
+        window.onTick = { window.hide() }
+        shown()
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertNull(window.view)
+        assertTrue(shadowOf(android.os.Looper.getMainLooper()).isIdle)
+    }
+
+    @Test
     fun `tick refreshes and calls back`() {
         var ticks = 0
         window.onTick = { ticks++ }

@@ -43,8 +43,12 @@ class EndEarlyPrompt(
             message = PromptMessage.TooShort
             return view()
         }
-        val result = controller.attempt(entry.copyOf(length))
-        wipe()
+        val result =
+            try {
+                controller.attempt(entry.copyOf(length))
+            } finally {
+                wipe()
+            }
         message =
             when (result) {
                 is EarlyEndResult.Wrong -> PromptMessage.Wrong
