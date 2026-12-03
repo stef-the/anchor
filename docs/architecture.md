@@ -34,7 +34,8 @@ overlay "end early" -> partner-lock.verify(pin) -> core.endSession()
 - **Restore, reboot detected** (current elapsed < saved elapsed, the counter restarted): credit the wall time since save only if it moved forward; a wall clock set back credits nothing, so the session stays active and is never shortened. Repeated reboots accumulate progress in the snapshot.
 - **Never shorten when unsure:** corrupt progress and wall credit are clamped to [0, duration] (no overflow); elapsed going backwards inside a boot cannot make remaining exceed the duration.
 - **Known limits (impulse, not determination):** a forward wall jump before the first restore after a reboot shortens the session (no trusted offline time); a reboot whose new elapsed reading is not below the saved one is not detected and credits only elapsed time, which errs toward a longer session. Time between the last save and a reboot is also not credited (stale snapshot), again erring long.
-- **Threading:** `Session` is internally `@Synchronized` (blocking service reads, UI writes). The `EarlyEndPolicy` runs under the lock and must not call back into the session from another thread.
+- **Corrupt snapshot fails closed:** an Active snapshot with negative or oversized `consumedMillis`, or negative saved readings, restores as Active with the full duration (never Completed). One with `durationMillis <= 0` is rejected with `IllegalArgumentException`; the persistence layer must handle it, not treat it as idle.
+- **Threading:** `Session` state is guarded by the instance lock (blocking service reads, UI writes). `endEarly` runs the `EarlyEndPolicy` outside the lock, then re-validates under it (a generation counter detects complete/restart/concurrent end in between) and returns false if the session it asked about is gone, so a slow PIN prompt never stalls readers and nothing is double-ended.
 
 ## Permissions (all justified in onboarding)
 
