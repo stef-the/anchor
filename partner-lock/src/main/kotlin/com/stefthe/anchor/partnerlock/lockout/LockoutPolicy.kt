@@ -65,6 +65,17 @@ class LockoutPolicy(
     /** Milliseconds until the next attempt is allowed; 0 means allowed now. */
     fun remainingBlockMillis(): Long = synchronized(LOCK) { remainingLocked() }
 
+    /**
+     * Persisted count of failed attempts since the last success. Read-only. Fails closed:
+     * [Int.MAX_VALUE] if the store cannot be read, so callers never over-report attempts left.
+     */
+    fun failedAttempts(): Int =
+        runCatching { synchronized(LOCK) { store.load().failedAttempts.coerceAtLeast(0) } }
+            .getOrDefault(Int.MAX_VALUE)
+
+    /** Free (unblocked) attempts left before the next wrong PIN starts a block; 0 on any load error. */
+    fun remainingFreeAttempts(): Int = (freeAttempts - failedAttempts().toLong()).coerceAtLeast(0).toInt()
+
     private fun remainingLocked(): Long {
         val state = store.load()
         val elapsed = clock.elapsedMillis()

@@ -42,6 +42,9 @@ class EarlyEndController(
     /** Milliseconds until another attempt is allowed; 0 means allowed now. Unreadable state reads as blocked. */
     fun blockedForMillis(): Long = runCatching { lockout.remainingBlockMillis() }.getOrDefault(UNREADABLE_BLOCK_MILLIS)
 
+    /** Free attempts left before the next wrong PIN starts a timed block. */
+    fun remainingFreeAttempts(): Int = lockout.remainingFreeAttempts()
+
     /** Takes ownership of [pin]: it is zeroed before this returns. */
     fun attempt(pin: CharArray): EarlyEndResult =
         try {

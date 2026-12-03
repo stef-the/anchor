@@ -142,4 +142,30 @@ class OverlayWindowTest {
         assertTrue(ticks >= 1)
         window.hide()
     }
+
+    @Test
+    fun `overlay shows tries left, then a lockout warning, then the countdown`() {
+        val root = shown()
+        click(root, "End early")
+        render(root)
+        assertTrue(statusText(root).contains("3 tries left"))
+        wrong(root)
+        assertTrue(statusText(root).contains("2 tries left"))
+        wrong(root)
+        assertTrue(statusText(root).contains("1 try left"))
+        wrong(root)
+        assertTrue(statusText(root).contains("lockout"))
+        wrong(root)
+        assertTrue(statusText(root).contains("30 seconds"))
+        assertFalse(statusText(root).contains("tries left"))
+    }
+
+    private fun wrong(root: View) {
+        "000000".forEach { click(root, it.toString()) }
+        click(root, "OK")
+    }
+
+    private fun render(root: View) {
+        click(root, "<")
+    }
 }
