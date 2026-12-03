@@ -7,6 +7,7 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig { minSdk = 29 }
     buildTypes { debug { enableUnitTestCoverage = true } }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -20,4 +21,5 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Anchor uses this to notice which app is in front, so it can block distracting apps during a focus session. It never reads what is on your screen and sends nothing off your device.</string>
+</resources>
