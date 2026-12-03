@@ -22,4 +22,19 @@ class FakeClock(
         elapsedMillis += millis
         nowMillis += millis
     }
+
+    /** Moves only the monotonic counter. */
+    fun advanceElapsedOnly(millis: Long) {
+        elapsedMillis += millis
+    }
+
+    /** Simulates the user changing the wall clock. */
+    fun setWall(millis: Long) {
+        nowMillis = millis
+    }
+
+    /** Simulates the elapsed counter restarting (reboot). */
+    fun setElapsed(millis: Long) {
+        elapsedMillis = millis
+    }
 }
