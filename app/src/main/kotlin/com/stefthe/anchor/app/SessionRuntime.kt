@@ -59,13 +59,24 @@ class SessionRuntime(
             SessionLoad.Corrupt -> RestoreResult.Corrupt.also { install(null) }
             is SessionLoad.Found -> {
                 val r = loaded.record
-                val restored = Session.restore(clock, r.snapshot)
-                if (restored.state == SessionState.Active) {
-                    activate(restored, r.blockList, r.partnerLock)
-                    RestoreResult.Resumed
-                } else {
-                    finish()
-                    RestoreResult.Idle
+                val restored = runCatching { Session.restore(clock, r.snapshot) }.getOrNull()
+                when {
+                    restored == null -> {
+                        // Unrestorable snapshot: never "no session". Keep the saved list and lock flag enforced
+                        // with a fresh maximum-length session and leave the record on disk.
+                        val fallback = Session(clock)
+                        check(fallback.start(StartSessionState.MAX_MINUTES * MILLIS_PER_MINUTE)) { "must start" }
+                        activate(fallback, r.blockList, r.partnerLock, keepRecord = true)
+                        RestoreResult.Corrupt
+                    }
+                    restored.state == SessionState.Active -> {
+                        activate(restored, r.blockList, r.partnerLock)
+                        RestoreResult.Resumed
+                    }
+                    else -> {
+                        finish()
+                        RestoreResult.Idle
+                    }
                 }
             }
         }
@@ -136,22 +147,25 @@ class SessionRuntime(
         s: Session,
         blockList: Set<String>,
         partnerLock: Boolean,
+        keepRecord: Boolean = false,
     ) {
         session = s
         locked = partnerLock
-        install(BlockingConfig(s, blockList, controllerFor(s, partnerLock)))
+        install(BlockingConfig(s, blockList, controllerFor(s, partnerLock, keepRecord)))
     }
 
     private fun controllerFor(
         s: Session,
         partnerLock: Boolean,
+        keepRecord: Boolean,
     ): EarlyEndController =
         if (partnerLock) {
             EarlyEndController(
                 s,
                 LockoutPolicy(lockout, clock),
                 storedPin = { (pins.state() as? PinState.Present)?.pin },
-                onEnded = ::finish,
+                // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
+                onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },
             )
         } else {
             // Partner Lock off: no PIN to check, so any entry ends the session. Throwaway lockout state.
@@ -160,16 +174,18 @@ class SessionRuntime(
                 LockoutPolicy(MemoryLockout(), clock),
                 storedPin = { NO_PIN },
                 verify = { _, _ -> true },
-                onEnded = ::finish,
+                // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
+                onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },
             )
         }
 
     @Synchronized
-    private fun finish() {
+    private fun finish(keepRecord: Boolean = false) {
         session = null
         locked = false
         install(null)
-        runCatching { sessions.clear() }
+        // A fallback session leaves the unreadable record alone; ending it is not proof the real one ended.
+        if (!keepRecord) runCatching { sessions.clear() }
     }
 
     private companion object {

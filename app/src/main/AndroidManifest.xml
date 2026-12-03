@@ -13,7 +13,7 @@
         </intent>
     </queries>
 
-    <application android:name=".AnchorApplication" android:label="Anchor">
+    <application android:name=".AnchorApplication" android:allowBackup="false" android:label="Anchor">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

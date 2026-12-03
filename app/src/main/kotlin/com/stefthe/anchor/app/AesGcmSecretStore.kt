@@ -6,6 +6,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.GeneralSecurityException
+import java.security.ProviderException
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -40,6 +41,8 @@ class AesGcmSecretStore(
                 iv + cipher.doFinal(value)
             } catch (e: GeneralSecurityException) {
                 throw IOException("cannot encrypt secret", e)
+            } catch (e: ProviderException) {
+                throw IOException("cannot encrypt secret", e)
             }
         val tmp = File(file.path + ".tmp")
         tmp.writeBytes(sealed)
@@ -50,7 +53,7 @@ class AesGcmSecretStore(
     fun hasData(): Boolean = file.exists()
 
     override fun clear() {
-        file.delete()
+        Files.deleteIfExists(file.toPath())
     }
 
     private fun decrypt(blob: ByteArray): ByteArray =
@@ -59,6 +62,8 @@ class AesGcmSecretStore(
             cipher.init(Cipher.DECRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, blob.copyOfRange(0, IV_BYTES)))
             cipher.doFinal(blob, IV_BYTES, blob.size - IV_BYTES)
         } catch (_: GeneralSecurityException) {
+            throw SecretUnreadableException()
+        } catch (_: ProviderException) {
             throw SecretUnreadableException()
         }
 

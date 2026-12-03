@@ -220,6 +220,22 @@ class SessionRuntimeTest {
     }
 
     @Test
+    fun unrestorableSnapshotKeepsBlockingAndTheRecord() {
+        setPin()
+        val record = SessionRecord(SessionSnapshot(SessionState.Active, 1, 0, 0, 0, 0), apps, true)
+        SessionStore(sessionSecret).save(record)
+        val rt = runtime()
+        assertEquals(RestoreResult.Corrupt, rt.restore())
+        assertEquals(apps, installed!!.blockList)
+        assertTrue(rt.isActive())
+        assertTrue(rt.status()!!.locked)
+        assertFalse(rt.endUnlocked())
+        assertTrue(installed!!.controller.attempt("000000".toCharArray()) is EarlyEndResult.Wrong)
+        assertEquals(EarlyEndResult.Ended, installed!!.controller.attempt("123456".toCharArray()))
+        assertNotNull(sessionSecret.value)
+    }
+
+    @Test
     fun completedSessionIsCleanedUp() {
         val rt = runtime()
         rt.start(apps, 5, false)
