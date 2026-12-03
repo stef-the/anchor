@@ -37,9 +37,9 @@ class AndroidPermissionGateway(
     }
 
     private fun accessibilityEnabled(): Boolean {
-        val me = ComponentName(context, AnchorAccessibilityService::class.java).flattenToString()
+        val me = ComponentName(context, AnchorAccessibilityService::class.java)
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        return enabled?.split(':')?.any { it.equals(me, ignoreCase = true) } == true
+        return enabled?.split(':')?.any { ComponentName.unflattenFromString(it) == me } == true
     }
 
     private fun usageAccessGranted(): Boolean {

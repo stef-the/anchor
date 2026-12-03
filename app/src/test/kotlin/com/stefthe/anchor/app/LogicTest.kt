@@ -118,6 +118,14 @@ class PinSetupTest {
     }
 
     @Test
+    fun existingPinCannotBeOverwritten() {
+        assertEquals(PinResult.Saved, submit("123456", "123456").first)
+        val before = store.value!!.copyOf()
+        assertEquals(PinResult.AlreadySet, submit("654321", "654321").first)
+        assertArrayEquals(before, store.value)
+    }
+
+    @Test
     fun rejectionsStoreNothingAndStillWipe() {
         val cases =
             mapOf(
@@ -214,6 +222,7 @@ class AesGcmSecretStoreTest {
         assertNull(store.read())
         file.writeBytes(ByteArray(3))
         assertNull(store.read())
+        assertTrue(store.hasData())
         file.delete()
     }
 }

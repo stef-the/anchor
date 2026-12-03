@@ -4,25 +4,27 @@ import com.stefthe.anchor.partnerlock.SecretStore
 import com.stefthe.anchor.partnerlock.pin.InvalidPinException
 import com.stefthe.anchor.partnerlock.pin.PinHasher
 
-enum class PinResult { Saved, TooShort, NotDigits, Mismatch, TooLong }
+enum class PinResult { Saved, AlreadySet, TooShort, NotDigits, Mismatch, TooLong }
 
 private const val MIN_PIN = 6
 private const val MAX_PIN = 64
 
 /**
- * Partner PIN entry. The PIN lives only in [CharArray]s: both entries are wiped after every
+ * Partner PIN entry. Refuses to overwrite an existing PIN: changing it needs the current PIN (follow-up issue).
+ * The PIN lives only in [CharArray]s: both entries are wiped after every
  * [submit], and the hash is the only thing written to [store]. Never log or format these arrays.
  */
 class PinSetup(
     private val hasher: PinHasher,
     private val store: SecretStore,
+    private val present: () -> Boolean = { store.read() != null },
 ) {
     fun submit(
         first: CharArray,
         second: CharArray,
     ): PinResult =
         try {
-            validate(first, second) ?: save(first.copyOf())
+            if (isSet()) PinResult.AlreadySet else validate(first, second) ?: save(first.copyOf())
         } finally {
             first.fill('\u0000')
             second.fill('\u0000')
@@ -48,5 +50,6 @@ class PinSetup(
             PinResult.TooShort
         }
 
-    fun isSet(): Boolean = store.read() != null
+    /** True if any PIN data exists, even unreadable (fail closed: a corrupt store is not "unset"). */
+    fun isSet(): Boolean = present()
 }

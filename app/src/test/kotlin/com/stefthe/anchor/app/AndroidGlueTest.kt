@@ -69,7 +69,7 @@ class AndroidGlueTest {
 
     @Test
     fun accessibilityGrantedWhenServiceEnabled() {
-        val name = ComponentName(context, AnchorAccessibilityService::class.java).flattenToString()
+        val name = ComponentName(context, AnchorAccessibilityService::class.java).flattenToShortString()
         val key = Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         Settings.Secure.putString(context.contentResolver, key, name)
         assertTrue(AndroidPermissionGateway(context).isGranted(AnchorPermission.Accessibility))

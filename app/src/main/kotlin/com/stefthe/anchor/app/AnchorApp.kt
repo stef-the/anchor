@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.stefthe.anchor.core.Clock
-import com.stefthe.anchor.partnerlock.SecretStore
 import com.stefthe.anchor.partnerlock.pin.PinHasher
 import java.io.File
 
@@ -23,11 +22,10 @@ fun AnchorApp(
     onSessionStarted: (StartedSession) -> Unit = {},
 ) {
     val gateway = remember { AndroidPermissionGateway(context) }
-    val store: SecretStore =
-        remember { AesGcmSecretStore(File(context.filesDir, "partner_pin.bin"), KeystoreKeys::aesKey) }
+    val aesStore = remember { AesGcmSecretStore(File(context.filesDir, "partner_pin.bin"), KeystoreKeys::aesKey) }
     val blockStore = remember { BlockListStore(context) }
     val selection = remember { BlockListSelection(InstalledApps(context).list(), blockStore.load()) }
-    val pinSetup = remember { PinSetup(PinHasher(), store) }
+    val pinSetup = remember { PinSetup(PinHasher(), aesStore, aesStore::hasData) }
     var screen by remember { mutableStateOf(Screen.Home) }
     val home = { screen = Screen.Home }
 

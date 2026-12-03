@@ -2,6 +2,8 @@ package com.stefthe.anchor.app
 
 import com.stefthe.anchor.partnerlock.SecretStore
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -27,8 +29,13 @@ class AesGcmSecretStore(
         val iv = ByteArray(IV_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, iv))
-        file.writeBytes(iv + cipher.doFinal(value))
+        val tmp = File(file.path + ".tmp")
+        tmp.writeBytes(iv + cipher.doFinal(value))
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
+
+    /** True if a file exists, even if it cannot be decrypted. */
+    fun hasData(): Boolean = file.exists()
 
     override fun clear() {
         file.delete()
