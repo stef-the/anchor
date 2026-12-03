@@ -31,10 +31,18 @@ class ForegroundPackageTrackerTest {
     }
 
     @Test
-    fun `ignored package does not reset last so A-shade-A reports once`() {
+    fun `passive system ui does not reset last so A-shade-A reports once`() {
+        val t = ForegroundPackageTracker(setOf("launcher", SYSTEM_UI_PACKAGE))
+        assertEquals("a", t.accept("a"))
+        assertNull(t.accept(SYSTEM_UI_PACKAGE))
+        assertNull(t.accept("a"))
+    }
+
+    @Test
+    fun `launcher resets last so A-home-A reports A again`() {
         assertEquals("a", tracker.accept("a"))
         assertNull(tracker.accept("launcher"))
-        assertNull(tracker.accept("a"))
+        assertEquals("a", tracker.accept("a"))
     }
 
     @Test

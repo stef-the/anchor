@@ -10,11 +10,13 @@ object AccessibilityForegroundSource : ForegroundAppSource {
     @Volatile private var tracker = ForegroundPackageTracker(emptySet())
 
     override fun start(onForegroundChanged: (String) -> Unit) {
+        tracker.reset()
         listener = onForegroundChanged
     }
 
     override fun stop() {
         listener = null
+        tracker.reset()
     }
 
     internal fun configure(ignored: Set<String>) {

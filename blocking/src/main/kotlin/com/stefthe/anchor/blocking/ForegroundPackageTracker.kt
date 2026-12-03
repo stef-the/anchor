@@ -6,7 +6,7 @@ fun defaultIgnoredPackages(
     launcherPackages: Set<String>,
 ): Set<String> = launcherPackages + ownPackage + SYSTEM_UI_PACKAGE
 
-private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+const val SYSTEM_UI_PACKAGE = "com.android.systemui"
 
 /** Maps an accessibility event to a package name, or null when it carries no usable one. */
 fun windowEventPackage(
@@ -15,16 +15,19 @@ fun windowEventPackage(
 ): String? = packageName?.toString()?.takeIf { isWindowStateChange && it.isNotBlank() }
 
 /**
- * Filters ignored packages and drops repeats. Ignored packages do not reset the last
- * reported package, so app A -> notification shade -> app A reports A only once.
+ * Filters ignored packages and drops repeats. Ignored packages reset the last reported
+ * package (A -> home -> A reports A again), except [passive] ones such as system UI,
+ * which overlay the app without leaving it (A -> shade -> A reports A once).
  */
 class ForegroundPackageTracker(
     private val ignored: Set<String>,
+    private val passive: Set<String> = setOf(SYSTEM_UI_PACKAGE),
 ) {
     private var last: String? = null
 
     /** Returns [packageName] if it is a new, non-ignored foreground app; otherwise null. */
     fun accept(packageName: String?): String? {
+        if (packageName in ignored && packageName !in passive) last = null
         val accepted = packageName?.takeIf { it.isNotBlank() && it !in ignored && it != last }
         if (accepted != null) last = accepted
         return accepted
