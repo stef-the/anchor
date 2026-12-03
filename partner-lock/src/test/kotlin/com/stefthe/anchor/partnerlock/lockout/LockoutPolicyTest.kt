@@ -2,7 +2,6 @@ package com.stefthe.anchor.partnerlock.lockout
 
 import com.stefthe.anchor.core.Clock
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LockoutPolicyTest {
@@ -43,7 +42,10 @@ class LockoutPolicyTest {
     private val clock = TestClock()
     private var policy = LockoutPolicy(store, clock)
 
-    private fun fail(times: Int) = repeat(times) { policy.recordFailure() }
+    /** One wrong attempt: returns the block in force afterwards (rejected or newly started). */
+    private fun wrong(p: LockoutPolicy): Long = p.beginAttempt().let { if (it > 0) it else p.remainingBlockMillis() }
+
+    private fun fail(times: Int) = repeat(times) { wrong(policy) }
 
     @Test
     fun freshStateAllowsAttempts() {
@@ -52,21 +54,21 @@ class LockoutPolicyTest {
 
     @Test
     fun freeAttemptsDoNotBlock() {
-        repeat(3) { assertEquals(0L, policy.recordFailure()) }
+        repeat(3) { assertEquals(0L, wrong(policy)) }
         assertEquals(0L, policy.remainingBlockMillis())
     }
 
     @Test
     fun ladderThenCap() {
         fail(3)
-        assertEquals(30_000L, policy.recordFailure())
+        assertEquals(30_000L, wrong(policy))
         clock.advance(30_000)
         assertEquals(0L, policy.remainingBlockMillis())
-        assertEquals(300_000L, policy.recordFailure())
+        assertEquals(300_000L, wrong(policy))
         clock.advance(300_000)
-        assertEquals(3_600_000L, policy.recordFailure())
+        assertEquals(3_600_000L, wrong(policy))
         clock.advance(3_600_000)
-        assertEquals(3_600_000L, policy.recordFailure())
+        assertEquals(3_600_000L, wrong(policy))
         assertEquals(7, store.state.failedAttempts)
     }
 
@@ -75,7 +77,7 @@ class LockoutPolicyTest {
         fail(4)
         val count = store.state.failedAttempts
         clock.advance(10_000)
-        assertEquals(20_000L, policy.recordFailure())
+        assertEquals(20_000L, wrong(policy))
         assertEquals(count, store.state.failedAttempts)
         assertEquals(20_000L, policy.remainingBlockMillis())
     }
@@ -86,7 +88,7 @@ class LockoutPolicyTest {
         policy.recordSuccess()
         assertEquals(LockoutState(), store.state)
         assertEquals(0L, policy.remainingBlockMillis())
-        repeat(3) { assertEquals(0L, policy.recordFailure()) }
+        repeat(3) { assertEquals(0L, wrong(policy)) }
     }
 
     @Test
@@ -96,7 +98,7 @@ class LockoutPolicyTest {
         val restarted = LockoutPolicy(store, clock)
         assertEquals(25_000L, restarted.remainingBlockMillis())
         clock.advance(25_000)
-        assertEquals(300_000L, restarted.recordFailure())
+        assertEquals(300_000L, wrong(restarted))
     }
 
     @Test
@@ -145,10 +147,40 @@ class LockoutPolicyTest {
     }
 
     @Test
-    fun rebootWithWallSetBackBeforeRebootKeepsAtLeastWallRemaining() {
+    fun rebootWithWallSetBackIsCappedAtOriginalBlock() {
         fail(4)
-        clock.moveWall(clock.wall - 3_600_000)
+        clock.moveWall(0)
         clock.rebootElapsed(1_000)
-        assertTrue(policy.remainingBlockMillis() >= 30_000L)
+        assertEquals(30_000L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun rebaseSurvivesRestartAndLadderContinues() {
+        fail(4)
+        clock.rebootElapsed(5_000)
+        policy.remainingBlockMillis()
+        clock.advance(30_000)
+        assertEquals(0L, LockoutPolicy(store, clock).remainingBlockMillis())
+        assertEquals(300_000L, wrong(policy))
+    }
+
+    @Test
+    fun killedAfterBeginStillCounts() {
+        fail(2)
+        policy.beginAttempt()
+        assertEquals(3, store.state.failedAttempts)
+    }
+
+    @Test
+    fun rebootBetweenFreeAttemptsKeepsCount() {
+        fail(2)
+        clock.rebootElapsed(10)
+        assertEquals(0L, policy.remainingBlockMillis())
+        assertEquals(30_000L, wrong(policy).let { wrong(policy) })
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun emptyLadderRejected() {
+        LockoutPolicy(store, clock, backoffMillis = emptyList())
     }
 }
