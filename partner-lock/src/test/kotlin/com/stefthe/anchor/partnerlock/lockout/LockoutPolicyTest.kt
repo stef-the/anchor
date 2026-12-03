@@ -328,4 +328,10 @@ class LockoutPolicyTest {
         assertEquals(0L, strict.beginAttempt())
         assertEquals(30_000L, strict.remainingBlockMillis())
     }
+
+    @Test
+    fun allowedOnlyAfterCountIsPersisted() {
+        assertSame(AttemptResult.Allowed, policy.tryBeginAttempt())
+        assertEquals(1, store.state.failedAttempts)
+    }
 }
