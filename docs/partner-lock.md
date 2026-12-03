@@ -23,3 +23,14 @@ Anchor resists impulse, not determination. The user can still: reboot to safe mo
 ## Roadmap: remote approval (option 1)
 
 The partner approves from their own phone with their own biometrics. A relay (free-tier Cloudflare Worker) delivers a signed, single-use, short-lived token to the user's phone. Tracked as an epic on the board; it removes the "partner must be physically present" limit and removes the secret from the user's device entirely.
+
+## Lockout policy
+
+`LockoutPolicy` (package `partnerlock.lockout`) persists a `LockoutState` through `LockoutStore`: failed-attempt count, a wall-clock deadline, an elapsed-realtime deadline, and the elapsed reading at save time.
+
+- **Ladder:** 3 free wrong attempts, then blocks of 30 s, 5 min, 1 h; every further failure stays at 1 h. A correct PIN resets everything.
+- **Blocked means rejected, not counted:** an attempt during a block does not add to the count or extend the block.
+- **Within one boot, elapsed time is authoritative.** The elapsed deadline is monotonic, so setting the wall clock forward or backward changes nothing.
+- **Reboot detection:** the elapsed counter restarts at boot, so a current elapsed reading below the saved one means a reboot (or process-independent counter reset). Then only the wall deadline survives: remaining = wall deadline - now, floored at 0, and the elapsed deadline is rebased immediately so later wall changes are ignored again.
+- **Unsure cases keep the block.** Wall clock set back before a reboot makes the remaining time longer, never shorter. Block time is never credited from anything but one of the two clocks.
+- **Known limit:** moving the wall clock forward after a reboot but before the first check shortens that one block (no trusted time source offline). A reboot that leaves the new elapsed reading at or above the saved one (failure within the first minutes of boot, reboot, quick check) is not detected and credits the elapsed counter instead; the error is bounded by the block length. Both are within the "impulse, not determination" threat model above.
