@@ -46,6 +46,13 @@ subprojects {
             )
         }
         tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
+        // XML for the PR coverage comment (ci.yml); same class filter as the gate.
+        tasks.named<JacocoReport>("jacocoTestReport") {
+            reports.xml.required = true
+            classDirectories.setFrom(
+                files(classDirectories.files.map { fileTree(it) { exclude(excluded) } }),
+            )
+        }
     }
 
     listOf("com.android.library", "com.android.application").forEach { id ->
@@ -58,6 +65,18 @@ subprojects {
                 }
             }
             tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
+            tasks.register<JacocoReport>("jacocoTestReport") {
+                reports.xml.required = true
+                executionData.setFrom(
+                    fileTree(layout.buildDirectory) { include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec") },
+                )
+                classDirectories.setFrom(
+                    fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug")) {
+                        include("**/*.class")
+                        exclude(excluded)
+                    },
+                )
+            }
             tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
                 dependsOn("testDebugUnitTest")
                 doFirst {
