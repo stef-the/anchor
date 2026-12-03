@@ -67,7 +67,12 @@ class SessionTest {
     @Test
     fun endEarlyWhenNotActiveRejectedWithoutAskingPolicy() {
         var asked = false
-        assertFalse(session.endEarly { asked = true; true })
+        assertFalse(
+            session.endEarly {
+                asked = true
+                true
+            },
+        )
         assertFalse(asked)
     }
 

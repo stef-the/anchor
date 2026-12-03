@@ -1,0 +1,25 @@
+package com.stefthe.anchor.core
+
+/** Injected time source. Never call System.currentTimeMillis() in logic. */
+interface Clock {
+    /** Monotonic milliseconds; only differences are meaningful. Resets on process death. */
+    fun elapsedMillis(): Long
+
+    /** Wall-clock epoch milliseconds; survives process death but can jump. */
+    fun nowMillis(): Long
+}
+
+/** Controllable [Clock] for tests. */
+class FakeClock(
+    private var elapsedMillis: Long = 0,
+    private var nowMillis: Long = 0,
+) : Clock {
+    override fun elapsedMillis() = elapsedMillis
+
+    override fun nowMillis() = nowMillis
+
+    fun advance(millis: Long) {
+        elapsedMillis += millis
+        nowMillis += millis
+    }
+}
