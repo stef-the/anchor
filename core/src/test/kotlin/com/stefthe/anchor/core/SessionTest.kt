@@ -124,6 +124,14 @@ class SessionTest {
     }
 
     @Test
+    fun restoreThenSnapshotThenRestoreAfterClockWentBackwards() {
+        val snap = SessionSnapshot(SessionState.Active, 5_000_000, 60_000)
+        val first = Session.restore(FakeClock(0, 4_000_000), snap)
+        val second = Session.restore(FakeClock(0, 4_010_000), first.snapshot())
+        assertEquals(50_000L, second.remainingMillis())
+    }
+
+    @Test
     fun restoreTerminalAndIdleStates() {
         for (s in listOf(SessionState.EndedEarly, SessionState.Completed, SessionState.Idle)) {
             val restored = Session.restore(clock, SessionSnapshot(s, 0, 1_000))

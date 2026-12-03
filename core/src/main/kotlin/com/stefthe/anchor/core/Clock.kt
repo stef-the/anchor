@@ -2,7 +2,7 @@ package com.stefthe.anchor.core
 
 /** Injected time source. Never call System.currentTimeMillis() in logic. */
 interface Clock {
-    /** Monotonic milliseconds; only differences are meaningful. Resets on process death. */
+    /** Monotonic milliseconds; only differences are meaningful. Not comparable across process restarts or reboots. */
     fun elapsedMillis(): Long
 
     /** Wall-clock epoch milliseconds; survives process death but can jump. */

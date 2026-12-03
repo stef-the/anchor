@@ -72,7 +72,7 @@ class Session private constructor(
                         clock,
                         SessionState.Active,
                         clock.elapsedMillis() - passed,
-                        snapshot.startedAtMillis,
+                        clock.nowMillis() - passed,
                         snapshot.durationMillis,
                     )
                 else -> Session(clock, snapshot.state, 0, snapshot.startedAtMillis, snapshot.durationMillis)
