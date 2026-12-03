@@ -255,4 +255,30 @@ class SessionTest {
         assertEquals(1, started.get())
         assertEquals(SessionState.Active, session.state)
     }
+
+    @Test
+    fun restoreWithExtremeSnapshotValuesNeverExceedsDuration() {
+        val snap = SessionSnapshot(SessionState.Active, 0, 60_000, Long.MAX_VALUE, Long.MAX_VALUE, Long.MIN_VALUE)
+        val restored = Session.restore(FakeClock(0, 0), snap)
+        assertTrue(restored.remainingMillis() <= 60_000)
+        assertEquals(SessionState.Completed, restored.state)
+        val wrap = SessionSnapshot(SessionState.Active, 0, 60_000, 0, Long.MAX_VALUE, Long.MIN_VALUE)
+        assertEquals(60_000L, Session.restore(FakeClock(0, 0), wrap).remainingMillis())
+    }
+
+    @Test
+    fun undetectedRebootCreditsOnlyElapsed() {
+        session.start(60_000)
+        val snap = session.snapshot()
+        val restored = Session.restore(FakeClock(elapsedMillis = 5_000, nowMillis = 9_000_000), snap)
+        assertEquals(56_000L, restored.remainingMillis())
+    }
+
+    @Test
+    fun forwardWallJumpAfterRebootEndsSessionDocumentedLimit() {
+        session.start(60_000)
+        val snap = session.snapshot()
+        val restored = Session.restore(FakeClock(0, 9_000_000), snap)
+        assertEquals(SessionState.Completed, restored.state)
+    }
 }

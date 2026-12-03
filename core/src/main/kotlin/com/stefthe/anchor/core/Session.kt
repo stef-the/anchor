@@ -110,7 +110,8 @@ class Session private constructor(
                 } else {
                     (clock.nowMillis() - snapshot.savedWallMillis).coerceAtLeast(0)
                 }
-            val used = snapshot.consumedMillis.coerceAtLeast(0) + since
+            val limit = snapshot.durationMillis.coerceAtLeast(0)
+            val used = snapshot.consumedMillis.coerceIn(0, limit) + since.coerceIn(0, limit)
             val started = elapsed - used
             return Session(clock, SessionState.Active, started, snapshot.startedAtMillis, snapshot.durationMillis)
         }
