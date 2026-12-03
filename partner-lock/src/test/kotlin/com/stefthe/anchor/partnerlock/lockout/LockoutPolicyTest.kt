@@ -2,7 +2,12 @@ package com.stefthe.anchor.partnerlock.lockout
 
 import com.stefthe.anchor.core.Clock
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 class LockoutPolicyTest {
     private class MemoryStore : LockoutStore {
@@ -176,11 +181,157 @@ class LockoutPolicyTest {
         fail(2)
         clock.rebootElapsed(10)
         assertEquals(0L, policy.remainingBlockMillis())
-        assertEquals(30_000L, wrong(policy).let { wrong(policy) })
+        assertEquals(0L, wrong(policy))
+        assertEquals(30_000L, wrong(policy))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun emptyLadderRejected() {
         LockoutPolicy(store, clock, backoffMillis = emptyList())
+    }
+
+    private class FailingStore(
+        private val failLoad: Boolean = false,
+        private val failSave: Boolean = false,
+    ) : LockoutStore {
+        var saves = 0
+
+        override fun load(): LockoutState = if (failLoad) error("corrupt") else LockoutState()
+
+        override fun save(state: LockoutState) {
+            if (failSave) error("disk full")
+            saves++
+        }
+    }
+
+    @Test
+    fun throwingLoadPropagatesFromPolicy() {
+        val p = LockoutPolicy(FailingStore(failLoad = true), clock)
+        try {
+            p.beginAttempt()
+            fail("load failure must throw, never read as a fresh state")
+        } catch (expected: IllegalStateException) {
+            assertEquals("corrupt", expected.message)
+        }
+    }
+
+    @Test
+    fun tryBeginAttemptFailsClosedOnLoadError() {
+        val result = LockoutPolicy(FailingStore(failLoad = true), clock).tryBeginAttempt()
+        assertTrue(result is AttemptResult.Blocked)
+        assertEquals("corrupt", (result as AttemptResult.Blocked).error?.message)
+    }
+
+    @Test
+    fun tryBeginAttemptFailsClosedOnSaveError() {
+        val result = LockoutPolicy(FailingStore(failSave = true), clock).tryBeginAttempt()
+        assertEquals("disk full", (result as AttemptResult.Blocked).error?.message)
+    }
+
+    @Test
+    fun tryBeginAttemptAllowsAndBlocksNormally() {
+        assertSame(AttemptResult.Allowed, policy.tryBeginAttempt())
+        fail(3)
+        assertEquals(AttemptResult.Blocked(30_000L), policy.tryBeginAttempt())
+    }
+
+    @Test
+    fun instancesOnOneStoreCannotRaceExtraGuesses() {
+        val slow =
+            object : LockoutStore {
+                var state = LockoutState()
+
+                override fun load(): LockoutState = state.also { Thread.sleep(2) }
+
+                override fun save(state: LockoutState) {
+                    this.state = state
+                }
+            }
+        val n = 8
+        val start = CountDownLatch(1)
+        val threads =
+            List(n) {
+                thread {
+                    val own = LockoutPolicy(slow, clock, freeAttempts = 100)
+                    start.await()
+                    own.beginAttempt()
+                }
+            }
+        start.countDown()
+        threads.forEach { it.join() }
+        assertEquals(n, slow.state.failedAttempts)
+    }
+
+    @Test
+    fun undetectedRebootCreditsElapsedAndErrsLonger() {
+        fail(4)
+        clock.rebootElapsed(clock.elapsed + 5_000)
+        assertEquals(25_000L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun elapsedEqualToSavedIsSameBoot() {
+        fail(4)
+        assertEquals(clock.elapsed, store.state.savedElapsedMillis)
+        assertEquals(30_000L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun secondRebootAfterRebaseWithWallSetBackIsCappedAtOriginal() {
+        fail(4)
+        clock.rebootElapsed(5_000)
+        assertEquals(30_000L, policy.remainingBlockMillis())
+        clock.moveWall(clock.wall - 86_400_000)
+        clock.advance(10_000)
+        assertEquals(20_000L, policy.remainingBlockMillis())
+        clock.rebootElapsed(1_000)
+        assertEquals(30_000L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun killOnBlockTriggeringAttemptStillBlocks() {
+        fail(3)
+        assertEquals(0L, policy.beginAttempt())
+        val restarted = LockoutPolicy(store, clock)
+        assertEquals(30_000L, restarted.remainingBlockMillis())
+        assertEquals(30_000L, restarted.beginAttempt())
+        assertEquals(4, store.state.failedAttempts)
+    }
+
+    @Test
+    fun corruptNegativeBlockStateDoesNotCrashAndStaysBlocked() {
+        store.state = LockoutState(4, clock.wall + 1, 10, 500)
+        clock.rebootElapsed(100)
+        assertEquals(1L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun maxedFailureCountStaysBlocked() {
+        store.state = LockoutState(failedAttempts = Int.MAX_VALUE)
+        assertEquals(0L, policy.beginAttempt())
+        assertEquals(3_600_000L, policy.remainingBlockMillis())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun nonPositiveBackoffRejected() {
+        LockoutPolicy(store, clock, backoffMillis = listOf(30_000L, 0L))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun negativeFreeAttemptsRejected() {
+        LockoutPolicy(store, clock, freeAttempts = -1)
+    }
+
+    @Test
+    fun zeroFreeAttemptsBlocksFirstFailure() {
+        val strict = LockoutPolicy(store, clock, freeAttempts = 0)
+        assertEquals(0L, strict.beginAttempt())
+        assertEquals(30_000L, strict.remainingBlockMillis())
+    }
+
+    @Test
+    fun allowedOnlyAfterCountIsPersisted() {
+        assertSame(AttemptResult.Allowed, policy.tryBeginAttempt())
+        assertEquals(1, store.state.failedAttempts)
     }
 }

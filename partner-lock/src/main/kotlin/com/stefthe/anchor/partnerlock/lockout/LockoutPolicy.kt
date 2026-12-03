@@ -25,6 +25,17 @@ interface LockoutStore {
     fun save(state: LockoutState)
 }
 
+/** Outcome of [LockoutPolicy.tryBeginAttempt]. Anything but [Allowed] means the PIN must not be checked. */
+sealed interface AttemptResult {
+    data object Allowed : AttemptResult
+
+    /** Blocked for [remainingMillis], or because the store/policy failed ([error] set, [remainingMillis] 0). */
+    data class Blocked(
+        val remainingMillis: Long,
+        val error: Throwable? = null,
+    ) : AttemptResult
+}
+
 /**
  * Decides whether a PIN attempt is allowed and what a failure costs. See "Lockout policy"
  * in docs/partner-lock.md for the clock-tamper rules.
@@ -36,12 +47,25 @@ class LockoutPolicy(
     private val backoffMillis: List<Long> = DEFAULT_BACKOFF_MILLIS,
 ) {
     init {
+        require(freeAttempts >= 0) { "freeAttempts must be >= 0" }
         require(backoffMillis.isNotEmpty()) { "backoffMillis must not be empty" }
+        require(backoffMillis.all { it > 0 }) { "backoffMillis entries must be > 0" }
     }
 
+    /**
+     * Fail-closed form of [beginAttempt]: any exception from the store or the policy yields
+     * [AttemptResult.Blocked] instead of propagating, so a caller cannot fail open by catching.
+     */
+    fun tryBeginAttempt(): AttemptResult =
+        runCatching { beginAttempt() }.fold(
+            onSuccess = { if (it > 0) AttemptResult.Blocked(it) else AttemptResult.Allowed },
+            onFailure = { AttemptResult.Blocked(0, it) },
+        )
+
     /** Milliseconds until the next attempt is allowed; 0 means allowed now. */
-    @Synchronized
-    fun remainingBlockMillis(): Long {
+    fun remainingBlockMillis(): Long = synchronized(LOCK) { remainingLocked() }
+
+    private fun remainingLocked(): Long {
         val state = store.load()
         val elapsed = clock.elapsedMillis()
         return when {
@@ -51,7 +75,10 @@ class LockoutPolicy(
             else -> {
                 // Reboot: elapsed counter restarted, so only the wall deadline survives.
                 // Capped at the original block so a wrong wall clock cannot lock out for years.
-                val original = state.blockedUntilElapsedMillis - state.savedElapsedMillis
+                // A negative original means corrupt state: cap at the longest block, never throw.
+                val original =
+                    (state.blockedUntilElapsedMillis - state.savedElapsedMillis)
+                        .takeIf { it >= 0 } ?: backoffMillis.max()
                 val remaining = (state.blockedUntilWallMillis - clock.nowMillis()).coerceIn(0, original)
                 store.save(state.withBlock(remaining))
                 remaining
@@ -63,23 +90,22 @@ class LockoutPolicy(
      * Call before comparing the PIN. If blocked, returns the remaining block and the attempt is
      * rejected without being counted. Otherwise the attempt is counted and persisted now (so
      * killing the process cannot skip it), any resulting block starts, and 0 is returned.
-     * Call [recordSuccess] if the PIN was right.
+     * Call [recordSuccess] if the PIN was right. Throws if the store does; see [tryBeginAttempt].
      */
-    @Synchronized
-    fun beginAttempt(): Long {
-        val blocked = remainingBlockMillis()
-        if (blocked > 0) return blocked
-        val state = store.load()
-        val failures = state.failedAttempts.coerceAtLeast(0) + 1
-        val step = failures - freeAttempts - 1
-        val duration = if (step < 0) 0L else backoffMillis[step.coerceAtMost(backoffMillis.lastIndex)]
-        store.save(state.copy(failedAttempts = failures).withBlock(duration))
-        return 0
-    }
+    fun beginAttempt(): Long =
+        synchronized(LOCK) {
+            val blocked = remainingLocked()
+            if (blocked > 0) return blocked
+            val state = store.load()
+            val failures = state.failedAttempts.coerceIn(0, Int.MAX_VALUE - 1) + 1
+            val step = failures - freeAttempts - 1
+            val duration = if (step < 0) 0L else backoffMillis[step.coerceAtMost(backoffMillis.lastIndex)]
+            store.save(state.copy(failedAttempts = failures).withBlock(duration))
+            0
+        }
 
     /** Correct PIN: clears the count and any block. */
-    @Synchronized
-    fun recordSuccess() = store.save(LockoutState())
+    fun recordSuccess() = synchronized(LOCK) { store.save(LockoutState()) }
 
     private fun LockoutState.withBlock(duration: Long): LockoutState {
         val elapsed = clock.elapsedMillis()
@@ -91,6 +117,10 @@ class LockoutPolicy(
     }
 
     companion object {
+        // ponytail: one process-wide lock covers every instance (activity + service share a process);
+        // cross-process safety needs an atomic update on the store itself.
+        private val LOCK = Any()
+
         const val DEFAULT_FREE_ATTEMPTS = 3
         val DEFAULT_BACKOFF_MILLIS = listOf(30_000L, 300_000L, 3_600_000L)
     }
