@@ -15,4 +15,4 @@ for module, bar in BARS.items():
     cov = int(lines[0].get("covered")) if lines else 0
     total = cov + (int(lines[0].get("missed")) if lines else 0)
     pct = 100 * cov / total if total else 0
-    print(f"| {module} | {cov}/{total} | {pct:.1f}% | {bar}% | {'ok' if pct >= bar else 'below bar'} |")
+    print(f"| {module} | {cov}/{total} | {pct:.1f}% | {bar}% | {'no lines' if not total else 'ok' if pct >= bar else 'below bar'} |")
