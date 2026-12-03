@@ -40,6 +40,9 @@ class EarlyEndController(
     /** Milliseconds until another attempt is allowed; 0 means allowed now. */
     fun blockedForMillis(): Long = lockout.remainingBlockMillis()
 
+    /** Free attempts left before the next wrong PIN starts a timed block. */
+    fun remainingFreeAttempts(): Int = lockout.remainingFreeAttempts()
+
     /** Takes ownership of [pin]: it is zeroed before this returns. */
     fun attempt(pin: CharArray): EarlyEndResult =
         try {

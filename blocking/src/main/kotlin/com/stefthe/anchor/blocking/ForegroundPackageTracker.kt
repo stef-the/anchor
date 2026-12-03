@@ -4,15 +4,42 @@ package com.stefthe.anchor.blocking
 fun defaultIgnoredPackages(
     ownPackage: String,
     launcherPackages: Set<String>,
-): Set<String> = launcherPackages + ownPackage + SYSTEM_UI_PACKAGE
+    transient: Set<String> = emptySet(),
+): Set<String> = launcherPackages + ownPackage + SYSTEM_UI_PACKAGE + transient
 
 const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+
+/**
+ * Windows that overlay the app in front without replacing it: system UI, permission and
+ * install dialogs, and the enabled keyboards ([inputMethods]). Passive: never reported, never
+ * resets the tracker.
+ */
+fun transientPackages(inputMethods: Set<String>): Set<String> = inputMethods + TRANSIENT_SYSTEM_PACKAGES
+
+private val TRANSIENT_SYSTEM_PACKAGES =
+    setOf(
+        SYSTEM_UI_PACKAGE,
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+    )
+
+private const val INPUT_METHOD_WINDOW_PREFIX = "android.inputmethodservice."
+
+/** True for a keyboard window by class name, which covers keyboards not in the enabled list. */
+fun isInputMethodWindow(className: CharSequence?): Boolean = className?.startsWith(INPUT_METHOD_WINDOW_PREFIX) == true
 
 /** Maps an accessibility event to a package name, or null when it carries no usable one. */
 fun windowEventPackage(
     isWindowStateChange: Boolean,
     packageName: CharSequence?,
-): String? = packageName?.toString()?.takeIf { isWindowStateChange && it.isNotBlank() }
+    className: CharSequence? = null,
+): String? =
+    packageName
+        ?.toString()
+        ?.takeIf { isWindowStateChange && it.isNotBlank() }
+        ?.let { if (isInputMethodWindow(className)) SYSTEM_UI_PACKAGE else it }
 
 /**
  * Filters ignored packages and drops repeats. Ignored packages reset the last reported
@@ -45,6 +72,17 @@ data class UsageEventRecord(
     val isForeground: Boolean,
 )
 
-/** The package of the most recent foreground event, or null if none. */
-fun latestForegroundPackage(events: List<UsageEventRecord>): String? =
-    events.filter { it.isForeground }.maxByOrNull { it.timestamp }?.packageName
+/**
+ * The package whose resume is the newest event, or null if none, if the newest event is a
+ * pause (nothing in front, e.g. screen off), or if it is older than [maxAgeMs] before [now].
+ */
+fun latestForegroundPackage(
+    events: List<UsageEventRecord>,
+    now: Long = 0,
+    maxAgeMs: Long = Long.MAX_VALUE,
+): String? =
+    events
+        .sortedBy { it.timestamp }
+        .lastOrNull()
+        ?.takeIf { it.isForeground && now - it.timestamp <= maxAgeMs }
+        ?.packageName

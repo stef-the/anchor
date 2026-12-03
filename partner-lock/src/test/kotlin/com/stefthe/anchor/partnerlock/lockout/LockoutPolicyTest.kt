@@ -334,4 +334,55 @@ class LockoutPolicyTest {
         assertSame(AttemptResult.Allowed, policy.tryBeginAttempt())
         assertEquals(1, store.state.failedAttempts)
     }
+
+    @Test
+    fun failedAttemptsAndRemainingFreeAttemptsTrackPersistedCount() {
+        assertEquals(0, policy.failedAttempts())
+        assertEquals(3, policy.remainingFreeAttempts())
+        fail(2)
+        assertEquals(2, policy.failedAttempts())
+        assertEquals(1, policy.remainingFreeAttempts())
+        fail(1)
+        assertEquals(0, policy.remainingFreeAttempts())
+        clock.advance(1_000_000)
+        fail(1)
+        assertEquals(4, policy.failedAttempts())
+        assertEquals(0, policy.remainingFreeAttempts())
+    }
+
+    @Test
+    fun accessorsReadPersistedStateAcrossInstancesAndSuccessClears() {
+        fail(2)
+        val other = LockoutPolicy(store, clock)
+        assertEquals(1, other.remainingFreeAttempts())
+        other.recordSuccess()
+        assertEquals(3, policy.remainingFreeAttempts())
+    }
+
+    @Test
+    fun accessorsFailClosedOnLoadErrorAndClampCorruptCounts() {
+        val broken =
+            LockoutPolicy(
+                object : LockoutStore {
+                    override fun load(): LockoutState = error("corrupt")
+
+                    override fun save(state: LockoutState) = Unit
+                },
+                clock,
+            )
+        assertEquals(0, broken.remainingFreeAttempts())
+        assertEquals(Int.MAX_VALUE, broken.failedAttempts())
+        store.state = LockoutState(failedAttempts = -5)
+        assertEquals(0, policy.failedAttempts())
+        assertEquals(3, policy.remainingFreeAttempts())
+    }
+
+    @Test
+    fun accessorsDoNotCountOrChangeState() {
+        fail(1)
+        val before = store.state
+        policy.failedAttempts()
+        policy.remainingFreeAttempts()
+        assertEquals(before, store.state)
+    }
 }

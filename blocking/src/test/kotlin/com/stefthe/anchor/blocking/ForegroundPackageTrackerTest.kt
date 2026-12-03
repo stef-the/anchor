@@ -1,6 +1,7 @@
 package com.stefthe.anchor.blocking
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,7 +75,7 @@ class ForegroundPackageTrackerTest {
     }
 
     @Test
-    fun `latest foreground picks the newest foreground event`() {
+    fun `a pause newer than every resume means nothing is in front`() {
         val events =
             listOf(
                 UsageEventRecord(1, "a", true),
@@ -82,12 +83,76 @@ class ForegroundPackageTrackerTest {
                 UsageEventRecord(3, "c", true),
                 UsageEventRecord(9, "d", false),
             )
-        assertEquals("b", latestForegroundPackage(events))
+        assertNull(latestForegroundPackage(events))
     }
 
     @Test
     fun `latest foreground is null without foreground events`() {
         assertNull(latestForegroundPackage(emptyList()))
         assertTrue(latestForegroundPackage(listOf(UsageEventRecord(1, "a", false))) == null)
+    }
+
+    @Test
+    fun `permission dialog and keyboard are passive so A-dialog-A reports once`() {
+        val passive = transientPackages(setOf("com.my.keyboard"))
+        val t = ForegroundPackageTracker(setOf("launcher") + passive, passive)
+        assertEquals("a", t.accept("a"))
+        assertNull(t.accept("com.google.android.permissioncontroller"))
+        assertNull(t.accept("com.my.keyboard"))
+        assertNull(t.accept("a"))
+        assertEquals("b", t.accept("b"))
+    }
+
+    @Test
+    fun `transient packages hold system dialogs plus the given keyboards`() {
+        val set = transientPackages(setOf("kb"))
+        assertTrue("kb" in set)
+        assertTrue(SYSTEM_UI_PACKAGE in set)
+        assertTrue("com.android.permissioncontroller" in set)
+        assertTrue("com.google.android.permissioncontroller" in set)
+        assertTrue("com.android.packageinstaller" in set)
+    }
+
+    @Test
+    fun `ignored list can include transient packages`() {
+        val set = defaultIgnoredPackages("me", setOf("l"), setOf("kb"))
+        assertTrue("kb" in set && "me" in set && "l" in set)
+    }
+
+    @Test
+    fun `input method window class is transient even from an unknown keyboard package`() {
+        assertTrue(isInputMethodWindow("android.inputmethodservice.SoftInputWindow"))
+        assertFalse(isInputMethodWindow("android.app.Activity"))
+        assertFalse(isInputMethodWindow(null))
+    }
+
+    @Test
+    fun `window event for a keyboard class is mapped to passive system ui`() {
+        val ime = "android.inputmethodservice.SoftInputWindow"
+        assertEquals(SYSTEM_UI_PACKAGE, windowEventPackage(true, "unknown.kb", ime))
+        assertEquals("a", windowEventPackage(true, "a", "android.app.Activity"))
+    }
+
+    @Test
+    fun `paused app is not foreground and stale events are ignored`() {
+        val ev =
+            listOf(
+                UsageEventRecord(100, "a", true),
+                UsageEventRecord(200, "a", false),
+            )
+        assertNull(latestForegroundPackage(ev))
+        assertEquals("a", latestForegroundPackage(listOf(UsageEventRecord(100, "a", true)), now = 150, maxAgeMs = 100))
+        assertNull(latestForegroundPackage(listOf(UsageEventRecord(100, "a", true)), now = 1_000, maxAgeMs = 100))
+    }
+
+    @Test
+    fun `resume after pause of another app wins`() {
+        val ev =
+            listOf(
+                UsageEventRecord(1, "a", true),
+                UsageEventRecord(2, "a", false),
+                UsageEventRecord(3, "b", true),
+            )
+        assertEquals("b", latestForegroundPackage(ev))
     }
 }

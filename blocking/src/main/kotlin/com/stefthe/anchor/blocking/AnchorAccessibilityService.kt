@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.inputmethod.InputMethodManager
 
 /** Reports window-state changes only; never reads window content (see accessibility_service_config). */
 class AnchorAccessibilityService : AccessibilityService() {
@@ -13,10 +14,12 @@ class AnchorAccessibilityService : AccessibilityService() {
 
     public override fun onServiceConnected() {
         launchers = launcherPackages(this)
-        AccessibilityForegroundSource.configure(defaultIgnoredPackages(packageName, launchers))
+        val transient = transientPackages(inputMethodPackages(this))
+        val ignored = defaultIgnoredPackages(packageName, launchers, transient)
+        AccessibilityForegroundSource.configure(ignored, transient)
         val overlay = OverlayWindow(this) { performGlobalAction(GLOBAL_ACTION_HOME) }
         val blocking =
-            BlockingCoordinator({ BlockingRuntime.config }, defaultIgnoredPackages(packageName, launchers), overlay)
+            BlockingCoordinator({ BlockingRuntime.config }, ignored, overlay)
         overlay.onLeave = blocking::leave
         overlay.onTick = blocking::recheck
         coordinator = blocking
@@ -25,10 +28,10 @@ class AnchorAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val isChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        val pkg = windowEventPackage(isChange, event.packageName)
+        val pkg = windowEventPackage(isChange, event.packageName, event.className)
         // The tracker drops launchers, but reaching one must still lift the overlay.
         if (pkg in launchers) coordinator?.onForeground(pkg.orEmpty())
-        AccessibilityForegroundSource.onWindowEvent(isChange, event.packageName)
+        AccessibilityForegroundSource.onWindowEvent(isChange, event.packageName, event.className)
     }
 
     override fun onInterrupt() = Unit
@@ -48,6 +51,13 @@ internal fun launcherPackages(context: Context): Set<String> {
         .map { it.activityInfo.packageName }
         .toSet()
 }
+
+/** Packages of the enabled keyboards. */
+internal fun inputMethodPackages(context: Context): Set<String> =
+    (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+        .enabledInputMethodList
+        .map { it.packageName }
+        .toSet()
 
 /** Own package, system UI and the current home launcher(s). */
 internal fun ignoredPackages(context: Context): Set<String> {

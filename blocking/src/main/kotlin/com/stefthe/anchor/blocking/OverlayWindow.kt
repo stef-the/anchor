@@ -138,7 +138,19 @@ internal class OverlayWindow(
                 view.message == PromptMessage.NoPinSet -> context.getString(R.string.overlay_no_pin)
                 else -> ""
             }
-        status?.text = message + "\n" + "•".repeat(view.dots)
+        val tries =
+            when {
+                view.lockedForMillis > 0 -> ""
+                view.triesLeft > 0 ->
+                    context.resources.getQuantityString(
+                        R.plurals.overlay_tries_left,
+                        view.triesLeft,
+                        view.triesLeft,
+                    )
+                else -> context.getString(R.string.overlay_last_try)
+            }
+        val lines = listOf(message, tries).filter { it.isNotEmpty() }
+        status?.text = lines.joinToString("\n") + "\n" + "•".repeat(view.dots)
         if (view.ended) onLeave()
     }
 
