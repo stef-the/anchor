@@ -40,4 +40,4 @@ Project context for other devices lives in the author's Obsidian vault under `Pr
 
 ## Architecture status
 
-Design only. The Gradle project does not exist yet; the bootstrap issue creates it. Until then the Stop hook and CI Gradle job skip.
+Gradle project exists (Kotlin, Compose, AGP 9, version catalog, wrapper) with modules `core`, `partner-lock`, `blocking`, `app`. No logic yet; ktlint, detekt and tiered JaCoCo gates are wired and enforced.
