@@ -134,6 +134,52 @@ fun PinSetupScreen(onSubmit: (CharArray, CharArray) -> PinResult) {
 }
 
 @Composable
+fun PinManageScreen(
+    onChange: (CharArray, CharArray, CharArray) -> PinChangeResult,
+    onRemove: (CharArray) -> PinChangeResult,
+) {
+    var current by remember { mutableStateOf("") }
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    fun clearFields() {
+        current = ""
+        first = ""
+        second = ""
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("A partner PIN is set. Changing or removing it needs the current PIN, and is refused during a session.")
+        PinField("Current PIN", current) { current = it }
+        PinField("New PIN", first) { first = it }
+        PinField("Repeat new PIN", second) { second = it }
+        Button(
+            onClick = {
+                message = pinChangeMessage(onChange(current.toCharArray(), first.toCharArray(), second.toCharArray()))
+                clearFields()
+            },
+            modifier = Touch.fillMaxWidth(),
+        ) { Text("Change PIN") }
+        OutlinedButton(
+            onClick = {
+                message = pinChangeMessage(onRemove(current.toCharArray()))
+                clearFields()
+            },
+            modifier = Touch.fillMaxWidth(),
+        ) { Text("Remove PIN") }
+        if (message.isNotEmpty()) Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+@Composable
+fun PinCorruptScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(pinChangeMessage(PinChangeResult.NeedsRecovery))
+        OutlinedButton(onClick = onBack, modifier = Touch.fillMaxWidth()) { Text("Back") }
+    }
+}
+
+@Composable
 private fun PinField(
     label: String,
     value: String,
@@ -162,9 +208,10 @@ internal fun pinMessage(result: PinResult): String =
 fun StartSessionScreen(
     state: StartSessionState,
     blockedCount: Int,
-    onStart: () -> Unit,
+    onStart: () -> StartResult,
 ) {
     var minutes by remember { mutableIntStateOf(state.minutes) }
+    var message by remember { mutableStateOf("") }
     var lock by remember { mutableStateOf(state.partnerLock) }
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Focus for $minutes minutes")
@@ -190,26 +237,54 @@ fun StartSessionScreen(
                 enabled = state.partnerPinSet,
                 onCheckedChange = null,
             )
-            Text(if (state.partnerPinSet) "Partner Lock" else "Partner Lock (set a partner PIN first)")
+            Text(
+                when {
+                    state.partnerPinSet -> "Partner Lock"
+                    state.pinUnreadable -> "Partner Lock (stored PIN unreadable)"
+                    else -> "Partner Lock (set a partner PIN first)"
+                },
+            )
         }
         Text("$blockedCount apps will be blocked")
-        Button(onClick = onStart, enabled = blockedCount > 0, modifier = Touch.fillMaxWidth()) {
+        Button(
+            onClick = { message = startMessage(onStart()) },
+            enabled = blockedCount > 0,
+            modifier = Touch.fillMaxWidth(),
+        ) {
             Text("Start session")
         }
+        if (message.isNotEmpty()) Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+enum class HomeTarget { Permissions, BlockList, Pin, Start }
+
+@Composable
+fun HomeScreen(
+    status: SessionStatus?,
+    onEndSession: () -> Unit,
+    onOpen: (HomeTarget) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (status != null) {
+            Text("Focus session running: about ${status.minutesLeft} min left", Modifier.semantics { heading() })
+            if (status.locked) {
+                Text("Partner Lock is on. Only the partner PIN, entered on the block screen, ends it early.")
+            } else {
+                OutlinedButton(onClick = onEndSession, modifier = Touch.fillMaxWidth()) { Text("End session") }
+            }
+        }
+        Button(onClick = { onOpen(HomeTarget.Start) }, enabled = status == null, modifier = Touch.fillMaxWidth()) {
+            Text("Start a focus session")
+        }
+        HomeLink("Choose apps to block") { onOpen(HomeTarget.BlockList) }
+        HomeLink("Partner PIN") { onOpen(HomeTarget.Pin) }
+        HomeLink("Permissions") { onOpen(HomeTarget.Permissions) }
     }
 }
 
 @Composable
-fun HomeScreen(
-    onPermissions: () -> Unit,
-    onBlockList: () -> Unit,
-    onPin: () -> Unit,
-    onStart: () -> Unit,
-) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onStart, modifier = Touch.fillMaxWidth()) { Text("Start a focus session") }
-        OutlinedButton(onClick = onBlockList, modifier = Touch.fillMaxWidth()) { Text("Choose apps to block") }
-        OutlinedButton(onClick = onPin, modifier = Touch.fillMaxWidth()) { Text("Partner PIN") }
-        OutlinedButton(onClick = onPermissions, modifier = Touch.fillMaxWidth()) { Text("Permissions") }
-    }
-}
+private fun HomeLink(
+    label: String,
+    onClick: () -> Unit,
+) = OutlinedButton(onClick = onClick, modifier = Touch.fillMaxWidth()) { Text(label) }

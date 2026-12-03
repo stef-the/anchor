@@ -158,4 +158,45 @@ class EarlyEndControllerTest {
         val c = controller { _, _ -> clock.advance(3_600_000).let { true } }
         assertEquals(EarlyEndResult.NotActive, c.attempt(pin("123456")))
     }
+
+    @Test
+    fun `unreadable lockout state fails closed and never verifies`() {
+        val broken =
+            object : LockoutStore {
+                override fun load(): LockoutState = error("corrupt")
+
+                override fun save(state: LockoutState) = error("corrupt")
+            }
+        val c = EarlyEndController(session, LockoutPolicy(broken, clock), { stored }, countingVerify)
+        assertTrue(c.blockedForMillis() > 0)
+        assertTrue(c.attempt(pin("123456")) is EarlyEndResult.Blocked)
+        assertEquals(0, verifyCalls)
+        assertEquals(SessionState.Active, session.state)
+    }
+
+    @Test
+    fun `onEnded fires only when the session really ends`() {
+        var ended = 0
+        val c = EarlyEndController(session, lockout, { stored }, countingVerify, onEnded = { ended++ })
+        c.attempt(pin("000000"))
+        assertEquals(0, ended)
+        c.attempt(pin("123456"))
+        assertEquals(1, ended)
+    }
+
+    @Test
+    fun `correct pin still ends the session if the counter reset fails`() {
+        val flaky =
+            object : LockoutStore {
+                var saves = 0
+
+                override fun load() = LockoutState()
+
+                override fun save(state: LockoutState) {
+                    if (++saves > 1) error("disk full")
+                }
+            }
+        val c = EarlyEndController(session, LockoutPolicy(flaky, clock), { stored }, countingVerify)
+        assertEquals(EarlyEndResult.Ended, c.attempt(pin("123456")))
+    }
 }
