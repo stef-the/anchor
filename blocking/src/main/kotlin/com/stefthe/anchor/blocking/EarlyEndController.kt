@@ -2,6 +2,7 @@ package com.stefthe.anchor.blocking
 
 import com.stefthe.anchor.core.Session
 import com.stefthe.anchor.core.SessionState
+import com.stefthe.anchor.partnerlock.lockout.AttemptResult
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
 import com.stefthe.anchor.partnerlock.pin.PinVerifier
 import com.stefthe.anchor.partnerlock.pin.StoredPin
@@ -36,9 +37,10 @@ class EarlyEndController(
     private val lockout: LockoutPolicy,
     private val storedPin: () -> StoredPin?,
     private val verify: (CharArray, StoredPin) -> Boolean = PinVerifier()::verify,
+    private val onEnded: () -> Unit = {},
 ) {
-    /** Milliseconds until another attempt is allowed; 0 means allowed now. */
-    fun blockedForMillis(): Long = lockout.remainingBlockMillis()
+    /** Milliseconds until another attempt is allowed; 0 means allowed now. Unreadable state reads as blocked. */
+    fun blockedForMillis(): Long = runCatching { lockout.remainingBlockMillis() }.getOrDefault(UNREADABLE_BLOCK_MILLIS)
 
     /** Takes ownership of [pin]: it is zeroed before this returns. */
     fun attempt(pin: CharArray): EarlyEndResult =
@@ -50,24 +52,31 @@ class EarlyEndController(
 
     private fun attemptWith(pin: CharArray): EarlyEndResult {
         val stored = storedPin()
-        val blocked = lockout.remainingBlockMillis()
+        val blocked = blockedForMillis()
         return when {
             session.state != SessionState.Active -> EarlyEndResult.NotActive
             stored == null -> EarlyEndResult.NoPinSet
             blocked > 0 -> EarlyEndResult.Blocked(blocked)
             else -> {
-                val rejected = lockout.beginAttempt()
-                when {
-                    rejected > 0 -> EarlyEndResult.Blocked(rejected)
-                    verify(pin, stored) -> succeed()
-                    else -> EarlyEndResult.Wrong(lockout.remainingBlockMillis())
+                when (val begun = lockout.tryBeginAttempt()) {
+                    is AttemptResult.Blocked ->
+                        EarlyEndResult.Blocked(
+                            if (begun.error == null) begun.remainingMillis else UNREADABLE_BLOCK_MILLIS,
+                        )
+                    AttemptResult.Allowed ->
+                        if (verify(pin, stored)) succeed() else EarlyEndResult.Wrong(blockedForMillis())
                 }
             }
         }
     }
 
     private fun succeed(): EarlyEndResult {
-        lockout.recordSuccess()
-        return if (session.endEarly { true }) EarlyEndResult.Ended else EarlyEndResult.NotActive
+        // The PIN was right: a failed counter reset must not keep the session alive.
+        runCatching { lockout.recordSuccess() }
+        return if (session.endEarly { true }) EarlyEndResult.Ended.also { onEnded() } else EarlyEndResult.NotActive
+    }
+
+    private companion object {
+        const val UNREADABLE_BLOCK_MILLIS = 60_000L
     }
 }
