@@ -5,6 +5,7 @@ import com.stefthe.anchor.blocking.EarlyEndController
 import com.stefthe.anchor.core.Clock
 import com.stefthe.anchor.core.Session
 import com.stefthe.anchor.core.SessionState
+import com.stefthe.anchor.partnerlock.lockout.BootIdProvider
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
 import com.stefthe.anchor.partnerlock.lockout.LockoutState
 import com.stefthe.anchor.partnerlock.lockout.LockoutStore
@@ -45,6 +46,7 @@ class SessionRuntime(
     private val pins: PinStore,
     private val lockout: LockoutStore,
     private val sessions: SessionStore,
+    private val bootIds: BootIdProvider,
     private val install: (BlockingConfig?) -> Unit,
 ) {
     private var session: Session? = null
@@ -160,7 +162,7 @@ class SessionRuntime(
     ): EarlyEndController =
         EarlyEndController(
             s,
-            LockoutPolicy(if (partnerLock) lockout else MemoryLockout(), clock),
+            LockoutPolicy(if (partnerLock) lockout else MemoryLockout(), clock, bootIds = bootIds),
             storedPin = { if (partnerLock) (pins.state() as? PinState.Present)?.pin else null },
             // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
             onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },

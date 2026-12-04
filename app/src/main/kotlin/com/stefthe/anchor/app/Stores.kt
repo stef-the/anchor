@@ -1,6 +1,7 @@
 package com.stefthe.anchor.app
 
 import com.stefthe.anchor.partnerlock.SecretStore
+import com.stefthe.anchor.partnerlock.lockout.BootIdProvider
 import com.stefthe.anchor.partnerlock.lockout.LockoutState
 import com.stefthe.anchor.partnerlock.lockout.LockoutStore
 import com.stefthe.anchor.partnerlock.pin.StoredPin
@@ -34,6 +35,16 @@ class PinStore(
         }
 }
 
+/**
+ * Boot identity from `Settings.Global.BOOT_COUNT` (via [read], which throws if unset). Any failure or
+ * non-positive value is "unknown", so the policy falls back conservatively and never shortens a block.
+ */
+class BootCountProvider(
+    private val read: () -> Int,
+) : BootIdProvider {
+    override fun current(): Long? = runCatching { read().toLong() }.getOrNull()?.takeIf { it > 0 }
+}
+
 private const val LOCKOUT_VERSION = "lockout1"
 
 /**
@@ -47,10 +58,20 @@ class SecretLockoutStore(
         val raw = secret.read() ?: return LockoutState()
         val lines = String(raw, Charsets.UTF_8).split('\n')
         check(lines[0] == LOCKOUT_VERSION) { "lockout state corrupt" }
-        val fields = lines.drop(1).associate { it.substringBefore('=') to it.substringAfter('=').toLongOrNull() }
+        val fields = lines.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
 
-        fun field(name: String) = checkNotNull(fields[name]) { "lockout state corrupt" }
-        return LockoutState(field("failed").toInt(), field("wall"), field("elapsed"), field("saved"))
+        fun field(name: String) = checkNotNull(fields[name]?.toLongOrNull()) { "lockout state corrupt" }
+
+        // Absent = an older record (or no boot id known); present but malformed = corrupt, so fail closed.
+        fun optional(name: String) = fields[name]?.let { checkNotNull(it.toLongOrNull()) { "lockout state corrupt" } }
+        return LockoutState(
+            field("failed").toInt(),
+            field("wall"),
+            field("elapsed"),
+            field("saved"),
+            optional("boot"),
+            optional("credit") ?: 0,
+        )
     }
 
     override fun save(state: LockoutState) {
@@ -61,7 +82,8 @@ class SecretLockoutStore(
                 "wall=${state.blockedUntilWallMillis}",
                 "elapsed=${state.blockedUntilElapsedMillis}",
                 "saved=${state.savedElapsedMillis}",
-            )
+                "credit=${state.rebootCreditUsedMillis}",
+            ) + listOfNotNull(state.bootId?.let { "boot=$it" })
         secret.write(lines.joinToString("\n").toByteArray(Charsets.UTF_8))
     }
 }
