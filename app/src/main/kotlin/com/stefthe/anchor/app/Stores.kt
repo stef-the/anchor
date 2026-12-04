@@ -62,14 +62,15 @@ class SecretLockoutStore(
 
         fun field(name: String) = checkNotNull(fields[name]?.toLongOrNull()) { "lockout state corrupt" }
 
-        // Absent = an older record (or no boot id known); present but malformed = corrupt, so fail closed.
+        // Absent = an older record (or no boot id known); present but malformed or non-positive = corrupt:
+        // fail closed.
         fun optional(name: String) = fields[name]?.let { checkNotNull(it.toLongOrNull()) { "lockout state corrupt" } }
         return LockoutState(
             field("failed").toInt(),
             field("wall"),
             field("elapsed"),
             field("saved"),
-            optional("boot"),
+            optional("boot")?.also { check(it > 0) { "lockout state corrupt" } },
             optional("credit") ?: 0,
         )
     }
