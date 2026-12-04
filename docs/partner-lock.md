@@ -46,3 +46,9 @@ The partner approves from their own phone with their own biometrics. A relay (fr
 - **Counting:** call `beginAttempt()` before comparing the PIN. It persists the count first, so killing the process mid-check cannot skip a failure; `recordSuccess()` resets. `LockoutStore.load()` must throw on corruption, never return a fresh state.
 - **Concurrency:** every `LockoutPolicy` method runs under one process-wide lock, so several instances on one store (activity + service) cannot both read failures=N and both save N+1. This covers one process only; a store shared across processes must make load/save atomic itself.
 - **Fail closed:** callers should use `tryBeginAttempt()`, which returns `AttemptResult.Blocked` (with the cause) on any exception from the store or policy, and `Allowed` only after the attempt was counted and persisted. `beginAttempt()` itself throws; a caller that catches and proceeds fails open, which is a bug. Treat only `Allowed` as permission (match `is Allowed`); a `Blocked` with an error has `remainingMillis` 0. `remainingBlockMillis()` also throws on store failure, so a caller that catches it must treat that as blocked. Corrupt saved state never crashes the reboot path: an impossible block length is capped at the longest backoff step.
+
+## App wiring limits
+
+- **Known bypass:** a locked session persisted before a reboot is restored by crediting wall time since the save. Setting the clock forward past the session length and rebooting completes it without the PIN (no trusted time offline). Within the "impulse, not determination" threat model.
+- **Unrestorable persisted session:** if the saved snapshot cannot be rebuilt, the app keeps the saved block list and lock flag enforced with a maximum-length replacement session and leaves the record on disk (never "no session").
+

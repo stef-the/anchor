@@ -9,8 +9,21 @@ enum class PinResult { Saved, AlreadySet, TooShort, NotDigits, Mismatch, TooLong
 private const val MIN_PIN = 6
 private const val MAX_PIN = 64
 
+/** Null if [first] is an acceptable new PIN and matches [second]; otherwise why not. */
+internal fun validateNewPin(
+    first: CharArray,
+    second: CharArray,
+): PinResult? =
+    when {
+        first.any { it !in '0'..'9' } -> PinResult.NotDigits
+        first.size < MIN_PIN -> PinResult.TooShort
+        first.size > MAX_PIN -> PinResult.TooLong
+        !first.contentEquals(second) -> PinResult.Mismatch
+        else -> null
+    }
+
 /**
- * Partner PIN entry. Refuses to overwrite an existing PIN: changing it needs the current PIN (follow-up issue).
+ * Partner PIN entry. Refuses to overwrite an existing PIN: changing it goes through [PinChange].
  * The PIN lives only in [CharArray]s: both entries are wiped after every
  * [submit], and the hash is the only thing written to [store]. Never log or format these arrays.
  */
@@ -24,22 +37,10 @@ class PinSetup(
         second: CharArray,
     ): PinResult =
         try {
-            if (isSet()) PinResult.AlreadySet else validate(first, second) ?: save(first.copyOf())
+            if (isSet()) PinResult.AlreadySet else validateNewPin(first, second) ?: save(first.copyOf())
         } finally {
             first.fill('\u0000')
             second.fill('\u0000')
-        }
-
-    private fun validate(
-        first: CharArray,
-        second: CharArray,
-    ): PinResult? =
-        when {
-            first.any { it !in '0'..'9' } -> PinResult.NotDigits
-            first.size < MIN_PIN -> PinResult.TooShort
-            first.size > MAX_PIN -> PinResult.TooLong
-            !first.contentEquals(second) -> PinResult.Mismatch
-            else -> null
         }
 
     private fun save(pin: CharArray): PinResult =

@@ -1,7 +1,5 @@
 package com.stefthe.anchor.app
 
-import com.stefthe.anchor.core.FakeClock
-import com.stefthe.anchor.core.SessionState
 import com.stefthe.anchor.partnerlock.SecretStore
 import com.stefthe.anchor.partnerlock.pin.PinHasher
 import com.stefthe.anchor.partnerlock.pin.PinVerifier
@@ -9,8 +7,8 @@ import com.stefthe.anchor.partnerlock.pin.StoredPin
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -155,11 +153,9 @@ class PinSetupTest {
 }
 
 class StartSessionStateTest {
-    private val clock = FakeClock()
-
     @Test
     fun clampsMinutes() {
-        val s = StartSessionState(clock, partnerPinSet = true)
+        val s = StartSessionState(partnerPinSet = true)
         s.setMinutes(1)
         assertEquals(StartSessionState.MIN_MINUTES, s.minutes)
         s.setMinutes(10_000)
@@ -168,21 +164,21 @@ class StartSessionStateTest {
 
     @Test
     fun partnerLockNeedsAPin() {
-        val without = StartSessionState(clock, partnerPinSet = false).apply { setPartnerLock(true) }
+        val without = StartSessionState(partnerPinSet = false).apply { setPartnerLock(true) }
         assertFalse(without.partnerLock)
-        val with = StartSessionState(clock, partnerPinSet = true).apply { setPartnerLock(true) }
+        val with = StartSessionState(partnerPinSet = true).apply { setPartnerLock(true) }
         assertTrue(with.partnerLock)
     }
 
     @Test
-    fun startCreatesActiveSessionOnlyWithBlockedApps() {
-        val s = StartSessionState(clock, partnerPinSet = true).apply { setMinutes(30) }
-        assertNull(s.start(emptySet()))
-        val started = s.start(setOf("com.a"))
-        assertNotNull(started)
-        assertEquals(SessionState.Active, started!!.session.state)
-        assertEquals(30 * 60_000L, started.session.remainingMillis())
-        assertEquals(setOf("com.a"), started.blockedPackages)
+    fun everyResultHasADistinctMessage() {
+        assertEquals(
+            StartResult.entries.size,
+            StartResult.entries
+                .map(::startMessage)
+                .toSet()
+                .size,
+        )
     }
 }
 
@@ -209,7 +205,7 @@ class AesGcmSecretStoreTest {
     }
 
     @Test
-    fun tamperedOrWrongKeyReadsAsNull() {
+    fun tamperedOrWrongKeyThrowsNotNull() {
         val store = AesGcmSecretStore(file, keyProvider = { key })
         store.write("secret".toByteArray())
         val other =
@@ -217,11 +213,11 @@ class AesGcmSecretStoreTest {
                 .getInstance("AES")
                 .apply { init(256) }
                 .generateKey()
-        assertNull(AesGcmSecretStore(file, keyProvider = { other }).read())
+        assertThrows(SecretUnreadableException::class.java) { AesGcmSecretStore(file, keyProvider = { other }).read() }
         file.writeBytes(file.readBytes().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() })
-        assertNull(store.read())
+        assertThrows(SecretUnreadableException::class.java) { store.read() }
         file.writeBytes(ByteArray(3))
-        assertNull(store.read())
+        assertThrows(SecretUnreadableException::class.java) { store.read() }
         assertTrue(store.hasData())
         file.delete()
     }
