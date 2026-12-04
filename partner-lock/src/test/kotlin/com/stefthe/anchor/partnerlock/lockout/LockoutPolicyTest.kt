@@ -385,4 +385,235 @@ class LockoutPolicyTest {
         policy.remainingFreeAttempts()
         assertEquals(before, store.state)
     }
+
+    private class FakeBoot(
+        var id: Long? = 7,
+        var fail: Boolean = false,
+    ) : BootIdProvider {
+        override fun current(): Long? = if (fail) error("boot count unreadable") else id
+    }
+
+    private val boot = FakeBoot()
+    private var booted = LockoutPolicy(store, clock, bootIds = boot)
+
+    private fun failBooted(times: Int) = repeat(times) { wrong(booted) }
+
+    /** Drives the ladder to the 1 h block under [booted]. */
+    private fun oneHourBlock() {
+        failBooted(3)
+        wrong(booted)
+        clock.advance(30_000)
+        wrong(booted)
+        clock.advance(300_000)
+        assertEquals(3_600_000L, wrong(booted))
+    }
+
+    private fun reboot(
+        newId: Long?,
+        uptime: Long,
+    ) {
+        boot.id = newId
+        clock.rebootElapsed(uptime)
+    }
+
+    @Test
+    fun saveStampsBootId() {
+        failBooted(4)
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun rebootDetectedByBootIdEvenWhenElapsedLooksContinuous() {
+        failBooted(4)
+        reboot(8, clock.elapsed + 500_000)
+        assertEquals(30_000L, booted.remainingBlockMillis())
+        assertEquals(8L, store.state.bootId)
+    }
+
+    @Test
+    fun wallSetForwardAfterRebootDoesNotShortenBeyondPolicy() {
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        reboot(8, 60_000)
+        assertEquals(3_240_000L, booted.remainingBlockMillis())
+        clock.advance(10_000)
+        clock.moveWall(clock.wall + 86_400_000)
+        assertEquals(3_230_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun forwardJumpWithinGraceIsHonoured() {
+        failBooted(4)
+        clock.moveWall(clock.wall + 10_000)
+        reboot(8, 5_000)
+        assertEquals(20_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun honestShortPowerOffStillCredited() {
+        oneHourBlock()
+        clock.moveWall(clock.wall + 120_000)
+        reboot(8, 30_000)
+        assertEquals(3_480_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun rebootWithWallSetBackIsCappedAtOriginal() {
+        oneHourBlock()
+        clock.moveWall(0)
+        reboot(8, 1_000)
+        assertEquals(3_600_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun unchangedBootIdUsesElapsedAndIgnoresWall() {
+        failBooted(4)
+        clock.advance(10_000)
+        clock.moveWall(clock.wall + 86_400_000)
+        assertEquals(20_000L, booted.remainingBlockMillis())
+        clock.moveWall(0)
+        assertEquals(20_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun sameBootWithBackwardsElapsedIsCappedAtOriginal() {
+        failBooted(4)
+        clock.rebootElapsed(5_000)
+        assertEquals(30_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun missingProviderAfterAnchoredSaveStillTreatsLowElapsedAsReboot() {
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        reboot(null, 60_000)
+        assertEquals(3_240_000L, booted.remainingBlockMillis())
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun missingProviderWithHigherElapsedIsSameBootAndKeepsAnchor() {
+        failBooted(4)
+        boot.id = null
+        clock.advance(10_000)
+        assertEquals(20_000L, booted.remainingBlockMillis())
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun throwingProviderIsUnknownNotAFailure() {
+        boot.fail = true
+        assertEquals(0L, booted.beginAttempt())
+        assertEquals(null, store.state.bootId)
+        failBooted(3)
+        assertEquals(30_000L, booted.remainingBlockMillis())
+        boot.fail = false
+        oneHourBlockAfterFailure()
+    }
+
+    private fun oneHourBlockAfterFailure() {
+        clock.advance(30_000)
+        assertEquals(300_000L, wrong(booted))
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun throwingProviderAfterAnchoredSaveKeepsAnchor() {
+        failBooted(4)
+        boot.fail = true
+        clock.advance(5_000)
+        assertEquals(25_000L, booted.remainingBlockMillis())
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun defaultProviderBehavesAsBefore() {
+        fail(4)
+        assertEquals(null, store.state.bootId)
+        clock.advance(10_000)
+        clock.rebootElapsed(5_000)
+        assertEquals(20_000L, policy.remainingBlockMillis())
+    }
+
+    @Test
+    fun defaultProviderIsUnavailable() {
+        assertEquals(null, BootIdProvider.Unavailable.current())
+    }
+
+    @Test
+    fun oldFormatStateLoadsAsLegacyAndGetsStamped() {
+        store.state = LockoutState(4, clock.wall + 30_000, clock.elapsed + 30_000, clock.elapsed)
+        assertEquals(30_000L, booted.remainingBlockMillis())
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun oldFormatStateRebootUsesLegacyWallDeadline() {
+        store.state = LockoutState(4, clock.wall + 30_000, clock.elapsed + 30_000, clock.elapsed)
+        clock.advance(10_000)
+        reboot(8, 5_000)
+        assertEquals(20_000L, booted.remainingBlockMillis())
+        assertEquals(8L, store.state.bootId)
+    }
+
+    @Test
+    fun oldFormatStateWithoutBlockLoadsAndCountsOn() {
+        store.state = LockoutState(failedAttempts = 2)
+        assertEquals(0L, booted.beginAttempt())
+        assertEquals(3, store.state.failedAttempts)
+        assertEquals(7L, store.state.bootId)
+    }
+
+    @Test
+    fun rebootBetweenFreeAttemptsKeepsCountByBootId() {
+        failBooted(2)
+        reboot(8, 10)
+        assertEquals(0L, booted.remainingBlockMillis())
+        assertEquals(0L, wrong(booted))
+        assertEquals(30_000L, wrong(booted))
+    }
+
+    @Test
+    fun successClearsAnchor() {
+        failBooted(4)
+        booted.recordSuccess()
+        assertEquals(LockoutState(), store.state)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun negativeRebootCreditRejected() {
+        LockoutPolicy(store, clock, rebootWallCreditMillis = -1)
+    }
+
+    @Test
+    fun staleAnchorWithoutRealRebootCannotBeUsedToShortenBlock() {
+        clock.rebootElapsed(36_000_000)
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        boot.id = 8
+        assertEquals(3_300_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun cyclingRebootsWithForwardClockCannotDrainBlockBeyondOneAllowance() {
+        oneHourBlock()
+        repeat(5) {
+            clock.moveWall(clock.wall + 86_400_000)
+            reboot(8L + it, 45_000)
+        }
+        // One 5 min allowance plus 45 s uptime on the last boot only.
+        assertEquals(3_600_000L - 300_000L - 45_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun newBlockRestoresAllowance() {
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        reboot(8, 0)
+        assertEquals(3_300_000L, booted.remainingBlockMillis())
+        assertEquals(300_000L, store.state.rebootCreditUsedMillis)
+        clock.advance(3_300_000)
+        wrong(booted)
+        assertEquals(0L, store.state.rebootCreditUsedMillis)
+    }
 }
