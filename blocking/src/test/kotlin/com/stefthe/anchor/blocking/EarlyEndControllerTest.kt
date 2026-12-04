@@ -169,6 +169,7 @@ class EarlyEndControllerTest {
             }
         val c = EarlyEndController(session, LockoutPolicy(broken, clock), { stored }, countingVerify)
         assertTrue(c.blockedForMillis() > 0)
+        assertEquals(0, c.remainingFreeAttempts())
         assertTrue(c.attempt(pin("123456")) is EarlyEndResult.Blocked)
         assertEquals(0, verifyCalls)
         assertEquals(SessionState.Active, session.state)
