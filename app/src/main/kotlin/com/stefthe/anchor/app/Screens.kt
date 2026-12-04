@@ -3,7 +3,6 @@ package com.stefthe.anchor.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -55,7 +54,7 @@ fun OnboardingScreen(
         return
     }
     val granted = state.isGranted(step)
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Step ${state.index + 1} of ${AnchorPermission.entries.size}")
         Text(step.title, Modifier.semantics { heading() })
         Text(step.reason)
@@ -82,7 +81,7 @@ fun BlockListScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var version by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.page(scroll = false)) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -117,7 +116,7 @@ fun PinSetupScreen(onSubmit: (CharArray, CharArray) -> PinResult) {
     var first by remember { mutableStateOf("") }
     var second by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Hand the phone to your partner. They choose a PIN of 6 or more digits that only they know.")
         PinField("Partner PIN", first) { first = it }
         PinField("Repeat partner PIN", second) { second = it }
@@ -148,7 +147,7 @@ fun PinManageScreen(
         first = ""
         second = ""
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("A partner PIN is set. Changing or removing it needs the current PIN, and is refused during a session.")
         PinField("Current PIN", current) { current = it }
         PinField("New PIN", first) { first = it }
@@ -173,7 +172,7 @@ fun PinManageScreen(
 
 @Composable
 fun PinCorruptScreen(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(pinChangeMessage(PinChangeResult.NeedsRecovery))
         OutlinedButton(onClick = onBack, modifier = Touch.fillMaxWidth()) { Text("Back") }
     }
@@ -213,7 +212,7 @@ fun StartSessionScreen(
     var minutes by remember { mutableIntStateOf(state.minutes) }
     var message by remember { mutableStateOf("") }
     var lock by remember { mutableStateOf(state.partnerLock) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Focus for $minutes minutes")
         Slider(
             value = minutes.toFloat(),
@@ -265,7 +264,7 @@ fun HomeScreen(
     onEndSession: () -> Unit,
     onOpen: (HomeTarget) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.page(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (status != null) {
             Text("Focus session running: about ${status.minutesLeft} min left", Modifier.semantics { heading() })
             if (status.locked) {
