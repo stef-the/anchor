@@ -82,17 +82,24 @@ internal class OverlayWindow(
         val statusView = text("", BODY_SP)
         val block = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         block.addView(button(R.string.overlay_go_home) { goHome().also { onLeave() } })
-        block.addView(button(R.string.overlay_end_early) { showPin(true) })
-        val pin = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        pin.addView(statusView)
-        pin.addView(keypad())
-        pin.addView(button(R.string.overlay_back) { showPin(false) })
-        pin.visibility = View.GONE
+        if (prompt?.plainEnd == true) {
+            block.addView(button(R.string.overlay_end_session) { render(prompt?.endSession()) })
+        } else {
+            block.addView(button(R.string.overlay_end_early) { showPin(true) })
+        }
         column.addView(block)
-        column.addView(pin)
+        if (prompt?.plainEnd != true) {
+            val pin = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            pin.addView(statusView)
+            pin.addView(keypad())
+            pin.addView(button(R.string.overlay_back) { showPin(false) })
+            pin.visibility = View.GONE
+            column.addView(pin)
+            pinPane = pin
+        }
         status = statusView
         blockPane = block
-        pinPane = pin
+        if (prompt?.plainEnd == true) pinPane = null
         return column
     }
 
@@ -136,6 +143,7 @@ internal class OverlayWindow(
                 view.message == PromptMessage.Wrong -> context.getString(R.string.overlay_wrong)
                 view.message == PromptMessage.TooShort -> context.getString(R.string.overlay_too_short)
                 view.message == PromptMessage.NoPinSet -> context.getString(R.string.overlay_no_pin)
+                view.message == PromptMessage.LockRequired -> context.getString(R.string.overlay_lock_required)
                 else -> ""
             }
         val tries =

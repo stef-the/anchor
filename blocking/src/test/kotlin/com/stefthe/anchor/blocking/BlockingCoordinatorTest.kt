@@ -32,8 +32,9 @@ class BlockingCoordinatorTest {
         }
     private var config: BlockingConfig? =
         BlockingConfig(session, setOf("a"), EarlyEndController(session, LockoutPolicy(store, clock), { null }))
+    private var ignored = setOf("launcher")
     private val host = Host()
-    private val coordinator = BlockingCoordinator({ config }, setOf("launcher"), host)
+    private val coordinator = BlockingCoordinator({ config }, { ignored }, host)
 
     @Test
     fun `shows once for a blocked app and hides on leaving`() {
@@ -67,5 +68,13 @@ class BlockingCoordinatorTest {
         coordinator.onForeground("a")
         assertEquals(emptyList<String>(), host.events)
         assertNull(BlockingRuntime.config)
+    }
+
+    @Test
+    fun `ignored set is re-read on every evaluation`() {
+        coordinator.onForeground("a")
+        ignored = setOf("launcher", "a")
+        coordinator.recheck()
+        assertEquals(listOf("show", "hide"), host.events)
     }
 }
