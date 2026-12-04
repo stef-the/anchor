@@ -117,4 +117,13 @@ class AccessibilityServiceTest {
         assertEquals(before - 1, shadowOf(RuntimeEnvironment.getApplication()).registeredReceivers.size)
         service.onAccessibilityEvent(event(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, "com.example.a"))
     }
+
+    @Test
+    fun `reconnecting does not leak the first receiver`() {
+        val service = Robolectric.setupService(AnchorAccessibilityService::class.java)
+        service.onServiceConnected()
+        val one = shadowOf(RuntimeEnvironment.getApplication()).registeredReceivers.size
+        service.onServiceConnected()
+        assertEquals(one, shadowOf(RuntimeEnvironment.getApplication()).registeredReceivers.size)
+    }
 }

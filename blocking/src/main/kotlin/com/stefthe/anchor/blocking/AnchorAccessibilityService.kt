@@ -18,7 +18,8 @@ import android.view.inputmethod.InputMethodManager
 class AnchorAccessibilityService : AccessibilityService() {
     private var refresher: PackageListRefresher? = null
     private var coordinator: BlockingCoordinator? = null
-    private var ignored: Set<String> = emptySet()
+
+    @Volatile private var ignored: Set<String> = emptySet()
 
     @Volatile private var launchers: Set<String> = emptySet()
     private var observer: ContentObserver? = null
@@ -42,6 +43,7 @@ class AnchorAccessibilityService : AccessibilityService() {
      * no signal, so window events also re-resolve (throttled).
      */
     private fun listenForChanges() {
+        stopListening()
         val changed = Handler(Looper.getMainLooper())
         val obs =
             object : ContentObserver(changed) {
@@ -72,6 +74,13 @@ class AnchorAccessibilityService : AccessibilityService() {
         packageReceiver = receiver
     }
 
+    private fun stopListening() {
+        observer?.let { contentResolver.unregisterContentObserver(it) }
+        packageReceiver?.let { runCatching { unregisterReceiver(it) } }
+        observer = null
+        packageReceiver = null
+    }
+
     private fun refresh(force: Boolean) {
         val r = refresher ?: return
         if (r.refresh(force)) apply(r.current)
@@ -96,10 +105,7 @@ class AnchorAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        observer?.let { contentResolver.unregisterContentObserver(it) }
-        packageReceiver?.let { unregisterReceiver(it) }
-        observer = null
-        packageReceiver = null
+        stopListening()
         refresher = null
         AccessibilityForegroundSource.stop()
         coordinator?.leave()
