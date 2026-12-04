@@ -94,7 +94,7 @@ class StoresTest {
     @Test
     fun malformedBootFieldsFailClosed() {
         val secret = FakeSecret()
-        for (extra in listOf("boot=x", "boot=", "credit=x", "credit=")) {
+        for (extra in listOf("boot=x", "boot=", "boot=0", "boot=-5", "credit=x", "credit=")) {
             secret.value = (OLD + "\n" + extra).toByteArray()
             assertThrows(IllegalStateException::class.java) { SecretLockoutStore(secret).load() }
         }
