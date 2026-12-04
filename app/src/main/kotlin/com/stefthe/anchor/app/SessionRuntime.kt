@@ -8,7 +8,6 @@ import com.stefthe.anchor.core.SessionState
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
 import com.stefthe.anchor.partnerlock.lockout.LockoutState
 import com.stefthe.anchor.partnerlock.lockout.LockoutStore
-import com.stefthe.anchor.partnerlock.pin.StoredPin
 import java.io.IOException
 
 enum class StartResult { Started, AlreadyActive, NothingToBlock, NoPin, PinUnreadable, StoreError }
@@ -159,25 +158,14 @@ class SessionRuntime(
         partnerLock: Boolean,
         keepRecord: Boolean,
     ): EarlyEndController =
-        if (partnerLock) {
-            EarlyEndController(
-                s,
-                LockoutPolicy(lockout, clock),
-                storedPin = { (pins.state() as? PinState.Present)?.pin },
-                // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
-                onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },
-            )
-        } else {
-            // Partner Lock off: no PIN to check, so any entry ends the session. Throwaway lockout state.
-            EarlyEndController(
-                s,
-                LockoutPolicy(MemoryLockout(), clock),
-                storedPin = { NO_PIN },
-                verify = { _, _ -> true },
-                // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
-                onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },
-            )
-        }
+        EarlyEndController(
+            s,
+            LockoutPolicy(if (partnerLock) lockout else MemoryLockout(), clock),
+            storedPin = { if (partnerLock) (pins.state() as? PinState.Present)?.pin else null },
+            // Only the session that ended may clear the runtime, so a stale callback cannot end a newer one.
+            onEnded = { synchronized(this) { if (session === s) finish(keepRecord) } },
+            partnerLock = partnerLock,
+        )
 
     @Synchronized
     private fun finish(keepRecord: Boolean = false) {
@@ -186,9 +174,5 @@ class SessionRuntime(
         install(null)
         // A fallback session leaves the unreadable record alone; ending it is not proof the real one ended.
         if (!keepRecord) runCatching { sessions.clear() }
-    }
-
-    private companion object {
-        val NO_PIN = StoredPin("none", 1, ByteArray(0), ByteArray(0))
     }
 }
