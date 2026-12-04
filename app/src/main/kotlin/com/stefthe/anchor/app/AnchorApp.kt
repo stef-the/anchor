@@ -1,16 +1,13 @@
 package com.stefthe.anchor.app
 
 import android.content.Context
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import com.stefthe.anchor.app.ui.AnchorTheme
 
 private enum class Screen { Home, Permissions, BlockList, Pin, Start }
 
@@ -32,37 +29,35 @@ fun AnchorApp(
         screen = Screen.Home
     }
 
-    MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            when (screen) {
-                Screen.Home -> {
-                    val status = remember(resumeTick, changes) { runtime.status() }
-                    HomeScreen(status, onEndSession = { if (runtime.endUnlocked()) changes++ }) {
-                        screen =
-                            when (it) {
-                                HomeTarget.Permissions -> Screen.Permissions
-                                HomeTarget.BlockList -> Screen.BlockList
-                                HomeTarget.Pin -> Screen.Pin
-                                HomeTarget.Start -> Screen.Start
-                            }
-                    }
+    AnchorTheme {
+        when (screen) {
+            Screen.Home -> {
+                val status = remember(resumeTick, changes) { runtime.status() }
+                HomeScreen(status, onEndSession = { if (runtime.endUnlocked()) changes++ }) {
+                    screen =
+                        when (it) {
+                            HomeTarget.Permissions -> Screen.Permissions
+                            HomeTarget.BlockList -> Screen.BlockList
+                            HomeTarget.Pin -> Screen.Pin
+                            HomeTarget.Start -> Screen.Start
+                        }
                 }
-                Screen.Permissions -> {
-                    val state = remember { OnboardingState(gateway) }
-                    OnboardingScreen(state, resumeTick, { context.startActivity(gateway.settingsIntent(it)) }, home)
+            }
+            Screen.Permissions -> {
+                val state = remember { OnboardingState(gateway) }
+                OnboardingScreen(state, resumeTick, { context.startActivity(gateway.settingsIntent(it)) }, home)
+            }
+            Screen.BlockList ->
+                BlockListScreen(selection) {
+                    blockStore.save(it)
+                    home()
                 }
-                Screen.BlockList ->
-                    BlockListScreen(selection) {
-                        blockStore.save(it)
-                        home()
-                    }
-                Screen.Pin -> PinScreens(services, home)
-                Screen.Start -> {
-                    val pin = remember { services.pins.state() }
-                    val state = remember { StartSessionState(pin is PinState.Present, pin == PinState.Corrupt) }
-                    StartSessionScreen(state, selection.selected.size) {
-                        state.start(runtime, selection.selected).also { if (it == StartResult.Started) home() }
-                    }
+            Screen.Pin -> PinScreens(services, home)
+            Screen.Start -> {
+                val pin = remember { services.pins.state() }
+                val state = remember { StartSessionState(pin is PinState.Present, pin == PinState.Corrupt) }
+                StartSessionScreen(state, selection.selected.size) {
+                    state.start(runtime, selection.selected).also { if (it == StartResult.Started) home() }
                 }
             }
         }

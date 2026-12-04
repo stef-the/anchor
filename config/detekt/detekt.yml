@@ -4,3 +4,8 @@ build:
 naming:
   FunctionNaming:
     ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # Design tokens and drawing geometry (palette, type scale, glyph paths, ring maths) are literal by nature.
+    excludes: ['**/app/ui/**', '**/test/**', '**/androidTest/**']

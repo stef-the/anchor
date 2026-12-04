@@ -3,6 +3,7 @@ package com.stefthe.anchor.app
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,11 +47,11 @@ class ScreensTest {
         }
         rule.onNodeWithText("Partner PIN").performTextInput("123456")
         rule.onNodeWithText("Repeat partner PIN").performTextInput("123457")
-        rule.onNodeWithText("Save PIN").performClick()
+        rule.onNodeWithText("Save PIN").performScrollTo().performClick()
         rule.onNodeWithText("The two PINs do not match.").assertExists()
         rule.onNodeWithText("Partner PIN").performTextInput("123456")
         rule.onNodeWithText("Repeat partner PIN").performTextInput("123456")
-        rule.onNodeWithText("Save PIN").performClick()
+        rule.onNodeWithText("Save PIN").performScrollTo().performClick()
         rule.onNodeWithText("PIN saved.").assertExists()
         assertEquals(listOf("123456" to "123457", "123456" to "123456"), calls)
     }
@@ -73,10 +74,10 @@ class ScreensTest {
         rule.onNodeWithText("Current PIN").performTextInput("111111")
         rule.onNodeWithText("New PIN").performTextInput("222222")
         rule.onNodeWithText("Repeat new PIN").performTextInput("222222")
-        rule.onNodeWithText("Change PIN").performClick()
+        rule.onNodeWithText("Change PIN").performScrollTo().performClick()
         rule.onNodeWithText("That is not the current PIN.").assertExists()
         rule.onNodeWithText("Current PIN").performTextInput("333333")
-        rule.onNodeWithText("Remove PIN").performClick()
+        rule.onNodeWithText("Remove PIN").performScrollTo().performClick()
         rule.onNodeWithText("The PIN cannot be changed during a focus session.").assertExists()
         assertEquals(listOf("change 111111 222222 222222", "remove 333333"), seen)
     }
@@ -96,9 +97,9 @@ class ScreensTest {
         rule.setContent { StartSessionScreen(StartSessionState(partnerPinSet = false), 2) { results.removeFirst() } }
         rule.onNodeWithText("2 apps will be blocked").assertExists()
         rule.onNodeWithText("Partner Lock (set a partner PIN first)").assertExists()
-        rule.onNodeWithText("Start session").performClick()
+        rule.onNodeWithText("Start session").performScrollTo().performClick()
         rule.onNodeWithText(startMessage(StartResult.NoPin)).assertExists()
-        rule.onNodeWithText("Start session").performClick()
+        rule.onNodeWithText("Start session").performScrollTo().performClick()
         rule.onNodeWithText("Session started.").assertExists()
     }
 
