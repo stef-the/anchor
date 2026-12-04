@@ -25,6 +25,9 @@ sealed interface EarlyEndResult {
 
     /** No active session to end. */
     data object NotActive : EarlyEndResult
+
+    /** The plain end path was used on a Partner Lock session; refused, nothing ended. */
+    data object LockRequired : EarlyEndResult
 }
 
 /**
@@ -38,6 +41,8 @@ class EarlyEndController(
     private val storedPin: () -> StoredPin?,
     private val verify: (CharArray, StoredPin) -> Boolean = PinVerifier()::verify,
     private val onEnded: () -> Unit = {},
+    /** Whether the session was started with Partner Lock. Defaults to true so an unknown mode fails closed. */
+    val partnerLock: Boolean = true,
 ) {
     /** Milliseconds until another attempt is allowed; 0 means allowed now. Unreadable state reads as blocked. */
     fun blockedForMillis(): Long = runCatching { lockout.remainingBlockMillis() }.getOrDefault(UNREADABLE_BLOCK_MILLIS)
@@ -51,6 +56,14 @@ class EarlyEndController(
             attemptWith(pin)
         } finally {
             pin.fill('\u0000')
+        }
+
+    /** Ends a session that has no Partner Lock, with no PIN. Refused (fails closed) for a locked controller. */
+    fun endWithoutPin(): EarlyEndResult =
+        when {
+            partnerLock -> EarlyEndResult.LockRequired
+            session.endEarly { true } -> EarlyEndResult.Ended.also { onEnded() }
+            else -> EarlyEndResult.NotActive
         }
 
     private fun attemptWith(pin: CharArray): EarlyEndResult {

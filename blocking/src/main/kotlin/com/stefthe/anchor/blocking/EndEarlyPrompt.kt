@@ -1,6 +1,6 @@
 package com.stefthe.anchor.blocking
 
-enum class PromptMessage { TooShort, Wrong, Blocked, NoPinSet }
+enum class PromptMessage { TooShort, Wrong, Blocked, NoPinSet, LockRequired }
 
 /** What the keypad view shows. [dots] is only a count of entered digits, never the digits. */
 data class PromptView(
@@ -39,6 +39,17 @@ class EndEarlyPrompt(
 
     fun refresh(): PromptView = view()
 
+    /** True when the session has no Partner Lock: the overlay offers a plain End session, no keypad. */
+    val plainEnd: Boolean get() = !controller.partnerLock
+
+    /** Plain end for an unlocked session. A locked session is refused by the controller. */
+    fun endSession(): PromptView {
+        val result = controller.endWithoutPin()
+        message = if (result == EarlyEndResult.LockRequired) PromptMessage.LockRequired else null
+        ended = result == EarlyEndResult.Ended || result == EarlyEndResult.NotActive
+        return view()
+    }
+
     fun submit(): PromptView {
         if (length < MIN_DIGITS) {
             message = PromptMessage.TooShort
@@ -55,6 +66,7 @@ class EndEarlyPrompt(
                 is EarlyEndResult.Wrong -> PromptMessage.Wrong
                 is EarlyEndResult.Blocked -> PromptMessage.Blocked
                 EarlyEndResult.NoPinSet -> PromptMessage.NoPinSet
+                EarlyEndResult.LockRequired -> PromptMessage.LockRequired
                 EarlyEndResult.Ended, EarlyEndResult.NotActive -> null
             }
         ended = result == EarlyEndResult.Ended || result == EarlyEndResult.NotActive

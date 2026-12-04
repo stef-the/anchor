@@ -27,7 +27,7 @@ interface OverlayHost {
 /** Turns foreground changes into overlay show/hide. Pure JVM; the host is the Android glue. */
 class BlockingCoordinator(
     private val config: () -> BlockingConfig?,
-    private val ignored: Set<String>,
+    private val ignored: () -> Set<String>,
     private val host: OverlayHost,
 ) {
     private var last: String? = null
@@ -48,7 +48,7 @@ class BlockingCoordinator(
     fun recheck() {
         val cfg = config()
         val pkg = last
-        val block = cfg != null && pkg != null && BlockDecider(cfg.session, cfg.blockList, ignored).shouldBlock(pkg)
+        val block = cfg != null && pkg != null && BlockDecider(cfg.session, cfg.blockList, ignored()).shouldBlock(pkg)
         when {
             block && !shown -> host.show(EndEarlyPrompt(checkNotNull(cfg).controller)).also { shown = true }
             !block && shown -> host.hide().also { shown = false }

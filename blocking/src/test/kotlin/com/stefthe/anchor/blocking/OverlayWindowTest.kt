@@ -160,6 +160,25 @@ class OverlayWindowTest {
         assertFalse(statusText(root).contains("tries left"))
     }
 
+    @Test
+    fun `locked overlay has no plain end session button`() {
+        val root = shown()
+        assertTrue(buttons(root).none { it.text == "End session" })
+        assertTrue(buttons(root).any { it.text == "End early" })
+    }
+
+    @Test
+    fun `unlocked overlay offers a plain end session and no keypad`() {
+        val unlocked =
+            EndEarlyPrompt(EarlyEndController(session, LockoutPolicy(store, clock), { null }, partnerLock = false))
+        window.show(unlocked)
+        val root = checkNotNull(window.view)
+        assertTrue(buttons(root).none { it.text == "OK" || it.text == "End early" })
+        click(root, "End session")
+        assertEquals(SessionState.EndedEarly, session.state)
+        assertEquals(1, left)
+    }
+
     private fun wrong(root: View) {
         "000000".forEach { click(root, it.toString()) }
         click(root, "OK")

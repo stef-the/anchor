@@ -40,3 +40,6 @@ overlay "end early" -> partner-lock.verify(pin) -> core.endSession()
 ## Permissions (all justified in onboarding)
 
 Accessibility service, usage access (fallback detection), display over other apps, notifications, device admin (optional, uninstall resistance).
+
+- **Overlay end paths (`blocking`):** `EarlyEndController.partnerLock` defaults to true. Only a controller built with `partnerLock = false` accepts `endWithoutPin()`, and the overlay then shows a plain End session button with no keypad; a locked controller returns `LockRequired` and the keypad path stays the only way out.
+- **Package ignore lists (`blocking`):** launchers and keyboards are re-resolved by `PackageListRefresher` on package broadcasts, enabled/default keyboard setting changes, and (throttled to 3 s) window-state events, since the default home app has no change signal. Receiver and observer are unregistered in `onDestroy`.

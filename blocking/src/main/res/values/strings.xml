@@ -4,6 +4,8 @@
     <string name="overlay_title">This app is blocked during your focus session</string>
     <string name="overlay_go_home">Go home</string>
     <string name="overlay_end_early">End early</string>
+    <string name="overlay_end_session">End session</string>
+    <string name="overlay_lock_required">This session is locked. Enter the partner PIN to end it</string>
     <string name="overlay_back">Back</string>
     <string name="overlay_wrong">Wrong PIN</string>
     <string name="overlay_too_short">PIN is at least 6 digits</string>

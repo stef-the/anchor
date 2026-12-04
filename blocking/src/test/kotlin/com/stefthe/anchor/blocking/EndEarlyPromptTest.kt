@@ -2,6 +2,7 @@ package com.stefthe.anchor.blocking
 
 import com.stefthe.anchor.core.FakeClock
 import com.stefthe.anchor.core.Session
+import com.stefthe.anchor.core.SessionState
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
 import com.stefthe.anchor.partnerlock.lockout.LockoutState
 import com.stefthe.anchor.partnerlock.lockout.LockoutStore
@@ -108,5 +109,27 @@ class EndEarlyPromptTest {
         prompt.submit()
         type("000000")
         assertEquals(0, prompt.submit().triesLeft)
+    }
+
+    private fun unlockedPrompt(): EndEarlyPrompt {
+        val controller = EarlyEndController(session, LockoutPolicy(store, clock), { null }, partnerLock = false)
+        return EndEarlyPrompt(controller)
+    }
+
+    @Test
+    fun `locked prompt cannot take the plain end path`() {
+        assertFalse(prompt.plainEnd)
+        val view = prompt.endSession()
+        assertFalse(view.ended)
+        assertEquals(PromptMessage.LockRequired, view.message)
+        assertEquals(SessionState.Active, session.state)
+    }
+
+    @Test
+    fun `unlocked prompt ends with no pin`() {
+        val p = unlockedPrompt()
+        assertTrue(p.plainEnd)
+        assertTrue(p.endSession().ended)
+        assertEquals(SessionState.EndedEarly, session.state)
     }
 }

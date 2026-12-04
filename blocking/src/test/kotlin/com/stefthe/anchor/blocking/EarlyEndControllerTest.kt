@@ -210,4 +210,26 @@ class EarlyEndControllerTest {
         c.attempt(pin("123456"))
         assertEquals(3, c.remainingFreeAttempts())
     }
+
+    @Test
+    fun `locked controller refuses the plain end path`() {
+        val c = controller()
+        assertEquals(EarlyEndResult.LockRequired, c.endWithoutPin())
+        assertEquals(SessionState.Active, session.state)
+    }
+
+    @Test
+    fun `plain end on an unlocked controller ends once and notifies`() {
+        var ended = 0
+        val c = EarlyEndController(session, lockout, { null }, partnerLock = false, onEnded = { ended++ })
+        assertEquals(EarlyEndResult.Ended, c.endWithoutPin())
+        assertEquals(SessionState.EndedEarly, session.state)
+        assertEquals(EarlyEndResult.NotActive, c.endWithoutPin())
+        assertEquals(1, ended)
+    }
+
+    @Test
+    fun `controller defaults to locked`() {
+        assertTrue(controller().partnerLock)
+    }
 }
