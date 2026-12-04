@@ -13,6 +13,7 @@ data class LockoutState(
     val blockedUntilElapsedMillis: Long = 0,
     val savedElapsedMillis: Long = 0,
     val bootId: Long? = null,
+    val rebootCreditUsedMillis: Long = 0,
 )
 
 /**
@@ -117,9 +118,14 @@ class LockoutPolicy(
         // plus a bounded allowance for the time powered off. A forward jump cannot buy more.
         // If elapsed did not restart (stale or flapping id, no real reboot) only the time since the save counts.
         val uptime = if (elapsed >= state.savedElapsedMillis) elapsed - state.savedElapsedMillis else elapsed
-        val floor = original - uptime.coerceAtLeast(0) - rebootWallCreditMillis
+        val allowance = (rebootWallCreditMillis - state.rebootCreditUsedMillis).coerceAtLeast(0)
+        val floor = original - uptime.coerceAtLeast(0) - allowance
         val remaining = (if (state.bootId == null) wallRemaining else maxOf(wallRemaining, floor)).coerceIn(0, original)
-        store.save(state.withBlock(remaining, boot))
+        // Allowance is per block, not per reboot: what this reboot used is spent for good, so cycling
+        // reboots with a forward clock cannot drain the block.
+        val used = (original - remaining - uptime.coerceAtLeast(0)).coerceIn(0, allowance)
+        val spent = if (state.bootId == null) state.rebootCreditUsedMillis else state.rebootCreditUsedMillis + used
+        store.save(state.copy(rebootCreditUsedMillis = spent).withBlock(remaining, boot))
         return remaining
     }
 
@@ -137,7 +143,8 @@ class LockoutPolicy(
             val failures = state.failedAttempts.coerceIn(0, Int.MAX_VALUE - 1) + 1
             val step = failures - freeAttempts - 1
             val duration = if (step < 0) 0L else backoffMillis[step.coerceAtMost(backoffMillis.lastIndex)]
-            store.save(state.copy(failedAttempts = failures).withBlock(duration, currentBootId()))
+            val next = state.copy(failedAttempts = failures, rebootCreditUsedMillis = 0)
+            store.save(next.withBlock(duration, currentBootId()))
             0
         }
 

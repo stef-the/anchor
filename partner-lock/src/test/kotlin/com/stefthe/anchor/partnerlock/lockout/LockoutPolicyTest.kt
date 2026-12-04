@@ -593,4 +593,27 @@ class LockoutPolicyTest {
         boot.id = 8
         assertEquals(3_300_000L, booted.remainingBlockMillis())
     }
+
+    @Test
+    fun cyclingRebootsWithForwardClockCannotDrainBlockBeyondOneAllowance() {
+        oneHourBlock()
+        repeat(5) {
+            clock.moveWall(clock.wall + 86_400_000)
+            reboot(8L + it, 45_000)
+        }
+        // One 5 min allowance plus 45 s uptime on the last boot only.
+        assertEquals(3_600_000L - 300_000L - 45_000L, booted.remainingBlockMillis())
+    }
+
+    @Test
+    fun newBlockRestoresAllowance() {
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        reboot(8, 0)
+        assertEquals(3_300_000L, booted.remainingBlockMillis())
+        assertEquals(300_000L, store.state.rebootCreditUsedMillis)
+        clock.advance(3_300_000)
+        wrong(booted)
+        assertEquals(0L, store.state.rebootCreditUsedMillis)
+    }
 }
