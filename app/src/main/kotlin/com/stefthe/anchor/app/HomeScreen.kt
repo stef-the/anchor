@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +30,7 @@ import com.stefthe.anchor.app.ui.GradientButton
 import com.stefthe.anchor.app.ui.LockGlyph
 import com.stefthe.anchor.app.ui.NavCard
 import com.stefthe.anchor.app.ui.ProgressRing
+import com.stefthe.anchor.app.ui.RingReadout
 import com.stefthe.anchor.app.ui.readout
 import com.stefthe.anchor.app.ui.ringFraction
 
@@ -87,10 +87,7 @@ private fun ActiveSession(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         ProgressRing(ringFraction(status.minutesLeft), Modifier.size(260.dp)) {
-            Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(value, style = MaterialTheme.typography.displayLarge)
-                Text(unit.uppercase(), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-            }
+            RingReadout(value, unit)
         }
         Text(
             "Focus session running: about ${status.minutesLeft} min left",

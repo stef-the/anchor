@@ -2,6 +2,7 @@ package com.stefthe.anchor.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,12 +78,12 @@ internal fun PinEntry(
         ) {
             repeat(maxOf(MIN_DOTS, value.length.coerceAtMost(MAX_DOTS))) { i ->
                 val on = i < value.length
-                Row(
+                Box(
                     Modifier
                         .size(12.dp)
                         .clip(CircleShape)
                         .background(if (on) amber else MaterialTheme.colorScheme.outlineVariant),
-                ) {}
+                )
             }
         }
     }
