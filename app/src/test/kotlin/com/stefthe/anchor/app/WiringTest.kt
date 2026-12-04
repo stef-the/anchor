@@ -189,8 +189,64 @@ class SessionRuntimeTest {
         assertNull(installed)
         assertNull(sessionSecret.value)
         rt.start(apps, 25, false)
-        assertEquals(EarlyEndResult.Ended, installed!!.controller.attempt("000000".toCharArray()))
+        assertEquals(EarlyEndResult.NoPinSet, installed!!.controller.attempt("000000".toCharArray()))
+        assertTrue(rt.isActive())
+        assertEquals(EarlyEndResult.Ended, installed!!.controller.endWithoutPin())
         assertFalse(rt.isActive())
+    }
+
+    @Test
+    fun unlockedSessionUsesThePlainEndPath() {
+        val rt = runtime()
+        rt.start(apps, 25, false)
+        assertFalse(installed!!.controller.partnerLock)
+        assertEquals(EarlyEndResult.Ended, installed!!.controller.endWithoutPin())
+        assertFalse(rt.isActive())
+        assertNull(sessionSecret.value)
+    }
+
+    @Test
+    fun lockedSessionRefusesThePlainEndPath() {
+        setPin()
+        val rt = runtime()
+        rt.start(apps, 25, true)
+        assertTrue(installed!!.controller.partnerLock)
+        assertEquals(EarlyEndResult.LockRequired, installed!!.controller.endWithoutPin())
+        assertTrue(rt.isActive())
+    }
+
+    @Test
+    fun restoredSessionKeepsItsLockMode() {
+        setPin()
+        runtime().start(apps, 25, true)
+        runtime().restore()
+        assertEquals(EarlyEndResult.LockRequired, installed!!.controller.endWithoutPin())
+        assertTrue(installed!!.controller.partnerLock)
+        sessionSecret.value = null
+        runtime().start(apps, 25, false)
+        installed = null
+        val rt = runtime()
+        assertEquals(RestoreResult.Resumed, rt.restore())
+        assertFalse(installed!!.controller.partnerLock)
+        assertEquals(EarlyEndResult.Ended, installed!!.controller.endWithoutPin())
+    }
+
+    @Test
+    fun missingOrCorruptLockModeRestoresLocked() {
+        setPin()
+        for (mangle in listOf("lock=maybe", "lock=", "")) {
+            sessionSecret.value = null
+            runtime().start(apps, 25, false)
+            val text = String(sessionSecret.value!!, Charsets.UTF_8).replace("lock=false", mangle)
+            sessionSecret.value = text.toByteArray(Charsets.UTF_8)
+            installed = null
+            val rt = runtime()
+            assertEquals(RestoreResult.Resumed, rt.restore())
+            assertTrue(installed!!.controller.partnerLock)
+            assertEquals(EarlyEndResult.LockRequired, installed!!.controller.endWithoutPin())
+            assertTrue(rt.status()!!.locked)
+            assertFalse(rt.endUnlocked())
+        }
     }
 
     @Test

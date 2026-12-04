@@ -80,7 +80,8 @@ class SessionStore(
                 long("elapsed"),
                 long("wall"),
             )
+        // A missing or unreadable lock mode fails closed: the session comes back locked.
         val apps = lines.filter { it.startsWith("app=") }.map { it.removePrefix("app=") }.toSet()
-        return SessionRecord(snapshot, apps, checkNotNull(fields["lock"]?.toBooleanStrictOrNull()))
+        return SessionRecord(snapshot, apps, fields["lock"]?.toBooleanStrictOrNull() ?: true)
     }
 }
