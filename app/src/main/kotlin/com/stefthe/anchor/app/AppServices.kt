@@ -2,6 +2,7 @@ package com.stefthe.anchor.app
 
 import android.content.Context
 import android.os.SystemClock
+import android.provider.Settings
 import com.stefthe.anchor.blocking.BlockingRuntime
 import com.stefthe.anchor.core.Clock
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
@@ -27,9 +28,19 @@ class AppServices(
     val pinSecret = sealed("partner_pin.bin")
     val pins = PinStore(pinSecret)
     private val lockoutStore = SecretLockoutStore(sealed("lockout.bin"))
+    private val bootIds =
+        BootCountProvider { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }
     val runtime =
-        SessionRuntime(clock, pins, lockoutStore, SessionStore(sealed("session.bin"))) { BlockingRuntime.config = it }
+        SessionRuntime(clock, pins, lockoutStore, SessionStore(sealed("session.bin")), bootIds) {
+            BlockingRuntime.config = it
+        }
     val pinSetup = PinSetup(PinHasher(), pinSecret, pinSecret::hasData)
     val pinChange =
-        PinChange(PinHasher(), pins, pinSecret, LockoutPolicy(lockoutStore, clock), runtime::isActive)
+        PinChange(
+            PinHasher(),
+            pins,
+            pinSecret,
+            LockoutPolicy(lockoutStore, clock, bootIds = bootIds),
+            runtime::isActive,
+        )
 }

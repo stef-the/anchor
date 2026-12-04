@@ -6,6 +6,7 @@ import com.stefthe.anchor.core.FakeClock
 import com.stefthe.anchor.core.SessionSnapshot
 import com.stefthe.anchor.core.SessionState
 import com.stefthe.anchor.partnerlock.SecretStore
+import com.stefthe.anchor.partnerlock.lockout.BootIdProvider
 import com.stefthe.anchor.partnerlock.lockout.LockoutPolicy
 import com.stefthe.anchor.partnerlock.lockout.LockoutState
 import com.stefthe.anchor.partnerlock.pin.PinHasher
@@ -18,6 +19,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+
+private const val OLD = "lockout1\nfailed=3\nwall=10\nelapsed=20\nsaved=30"
 
 private class FakeSecret : SecretStore {
     var value: ByteArray? = null
@@ -71,6 +74,40 @@ class StoresTest {
     }
 
     @Test
+    fun lockoutStorePersistsBootIdAndCredit() {
+        val secret = FakeSecret()
+        val store = SecretLockoutStore(secret)
+        val state = LockoutState(3, 10, 20, 30, bootId = 7, rebootCreditUsedMillis = 5)
+        store.save(state)
+        assertEquals(state, store.load())
+        store.save(state.copy(bootId = null))
+        assertEquals(null, store.load().bootId)
+    }
+
+    @Test
+    fun oldLockoutRecordLoadsWithoutBootId() {
+        val secret = FakeSecret()
+        secret.value = OLD.toByteArray()
+        assertEquals(LockoutState(3, 10, 20, 30), SecretLockoutStore(secret).load())
+    }
+
+    @Test
+    fun malformedBootFieldsFailClosed() {
+        val secret = FakeSecret()
+        for (extra in listOf("boot=x", "boot=", "credit=x", "credit=")) {
+            secret.value = (OLD + "\n" + extra).toByteArray()
+            assertThrows(IllegalStateException::class.java) { SecretLockoutStore(secret).load() }
+        }
+    }
+
+    @Test
+    fun bootCountProviderReturnsValueOrNullOnFailure() {
+        assertEquals(42L, BootCountProvider { 42 }.current())
+        assertEquals(null, BootCountProvider { error("missing") }.current())
+        assertEquals(null, BootCountProvider { -1 }.current())
+    }
+
+    @Test
     fun sessionStoreRoundTripsAndFlagsCorruption() {
         val secret = FakeSecret()
         val store = SessionStore(secret)
@@ -98,7 +135,13 @@ class SessionRuntimeTest {
     private var installed: BlockingConfig? = null
 
     private fun runtime() =
-        SessionRuntime(clock, PinStore(pinSecret), SecretLockoutStore(lockSecret), SessionStore(sessionSecret)) {
+        SessionRuntime(
+            clock,
+            PinStore(pinSecret),
+            SecretLockoutStore(lockSecret),
+            SessionStore(sessionSecret),
+            BootIdProvider.Unavailable,
+        ) {
             installed = it
         }
 
