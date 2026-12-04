@@ -115,7 +115,9 @@ class LockoutPolicy(
         val wallRemaining = (state.blockedUntilWallMillis - clock.nowMillis()).coerceIn(0, original)
         // Anchored: the wall clock is untrusted after a reboot, so credit at most the uptime since boot
         // plus a bounded allowance for the time powered off. A forward jump cannot buy more.
-        val floor = original - elapsed.coerceAtLeast(0) - rebootWallCreditMillis
+        // If elapsed did not restart (stale or flapping id, no real reboot) only the time since the save counts.
+        val uptime = if (elapsed >= state.savedElapsedMillis) elapsed - state.savedElapsedMillis else elapsed
+        val floor = original - uptime.coerceAtLeast(0) - rebootWallCreditMillis
         val remaining = (if (state.bootId == null) wallRemaining else maxOf(wallRemaining, floor)).coerceIn(0, original)
         store.save(state.withBlock(remaining, boot))
         return remaining

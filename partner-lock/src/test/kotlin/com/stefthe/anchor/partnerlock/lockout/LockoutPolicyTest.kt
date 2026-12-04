@@ -584,4 +584,13 @@ class LockoutPolicyTest {
     fun negativeRebootCreditRejected() {
         LockoutPolicy(store, clock, rebootWallCreditMillis = -1)
     }
+
+    @Test
+    fun staleAnchorWithoutRealRebootCannotBeUsedToShortenBlock() {
+        clock.rebootElapsed(36_000_000)
+        oneHourBlock()
+        clock.moveWall(clock.wall + 86_400_000)
+        boot.id = 8
+        assertEquals(3_300_000L, booted.remainingBlockMillis())
+    }
 }
